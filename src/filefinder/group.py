@@ -645,12 +645,12 @@ class BoolGroup(Group):
             f"Bool groups can only be fixed with bool value (received {type(fix)})."
         )
 
-    def format(self, value: str) -> str:
-        if not isinstance(value, str):
-            raise TypeError(
-                f"Bool groups can only format str, received({type(value)})."
-            )
-        return value
+    def format(self, value: Any) -> str:
+        if isinstance(value, bool):
+            return self.options[value]
+        raise TypeError(
+            f"Bool groups can only format bool values (received {type(value)})."
+        )
 
     def _parse(self, string: str) -> Any:
         for k, v in self.options.items():

@@ -25,18 +25,18 @@ class GroupParseError(Exception):
 class GroupSpecs:
     """Parse and validate definition."""
 
-    KEYVALS: ClassVar[list[str]] = ["fmt", "rgx", "pre", "post", "bool", "enum"]
+    KEYVALS: ClassVar[list[str]] = ["fmt", "bool", "enum", "rgx", "pre", "post"]
     """Specs in the group definition that correspond to key-values."""
     FLAGS: ClassVar[list[str]] = ["opt"]
     """Specs in the group definition that correspond to flags."""
     DEF_PATTERN: ClassVar[re.Pattern] = re.compile(
         "(?P<name>[^:]+)(?:"
-        "(?P<fmt>:fmt.+?)"
-        "|(?P<rgx>:rgx=.*?)"
-        "|(?P<bool>:bool=.+?(?::.*?)??)"
-        "|(?P<pre>:pre=.+?)"
-        "|(?P<post>:post=.+?)"
+        "(?P<fmt>:fmt.*?)"
+        "|(?P<bool>:bool=.*?(?::.*?)??)"
         "|(?P<enum>:enum=.*?)"
+        "|(?P<rgx>:rgx=.*?)"
+        "|(?P<pre>:pre=.*?)"
+        "|(?P<post>:post=.*?)"
         "|(?P<opt>:opt)"
         "){,6}"
     )

@@ -391,6 +391,8 @@ class Finder:
     def fix(
         self,
         fixes: dict[Any, str | Any] | None = None,
+        *,
+        regex: bool = False,
         **fixes_kw: str | Any,
     ) -> None:
         """Fix groups to a value.
@@ -429,7 +431,7 @@ class Finder:
                     f"object or list thereof (received {type(value)})."
                 )
             for group in self.get_groups(key):
-                group.fix(value)
+                group.fix(value, regex=regex)
 
     def unfix(self, *keys: GroupKey) -> None:
         """Unfix groups.

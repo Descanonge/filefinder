@@ -202,7 +202,7 @@ class DateParser:
         if is_naive:
             tz = dt.UTC  # otherwise fromtimestamp assumes local time
 
-        date = dt.datetime.fromtimestamp(float(s), tz=tz)  # type: ignore[arg-type]
+        date = dt.datetime.fromtimestamp(float(s), tz=tz)  # pyrefly: ignore[bad-argument-type]
         if is_naive:
             date = date.replace(tzinfo=None)
 

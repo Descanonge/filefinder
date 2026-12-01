@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar, Self
 
 from .date_elements import DateElement
@@ -25,7 +25,7 @@ class GroupParseError(Exception):
 class GroupSpecs:
     """Parse and validate definition."""
 
-    KEYVALS: ClassVar[list[str]] = ["fmt", "rgx", "pre", "post", "bool"]
+    KEYVALS: ClassVar[list[str]] = ["fmt", "rgx", "pre", "post", "bool", "enum"]
     """Specs in the group definition that correspond to key-values."""
     FLAGS: ClassVar[list[str]] = ["opt"]
     """Specs in the group definition that correspond to flags."""
@@ -36,6 +36,7 @@ class GroupSpecs:
         "|(?P<bool>:bool=.+?(?::.*?)??)"
         "|(?P<pre>:pre=.+?)"
         "|(?P<post>:post=.+?)"
+        "|(?P<enum>:enum=.*?)"
         "|(?P<opt>:opt)"
         "){,6}"
     )
@@ -47,7 +48,8 @@ class GroupSpecs:
         *,
         definition: str = "",
         fmt: str | None = None,
-        bool: dict[bool, str] | None = None,  # noqa: A002
+        bool: Mapping[bool, str] | None = None,  # noqa: A002
+        enum: Sequence[str] | None = None,
         rgx: str | None = None,
         pre: str | None = None,
         post: str | None = None,
@@ -56,7 +58,8 @@ class GroupSpecs:
         self.definition = definition
         self.name = name
         self.fmt = fmt
-        self.bool = bool
+        self.bool = None if bool is None else dict(bool)
+        self.enum = None if enum is None else list(enum)
         self.rgx = rgx
         self.pre = pre
         self.post = post
@@ -91,6 +94,8 @@ class GroupSpecs:
         for key in cls.KEYVALS:
             if (value := specs.get(key)) is not None:
                 specs[key] = value.removeprefix(f":{key}=")
+                if not specs[key]:
+                    raise GroupParseError(f"Empty specs {key} in '{definition}'.")
         for key in cls.FLAGS:
             specs[key] = specs[key] is not None
 
@@ -101,7 +106,10 @@ class GroupSpecs:
                 False: options[1] if len(options) > 1 else "",
             }
 
-        specs_obj = cls(**specs, definition=definition)  # type: ignore[arg-type]
+        if specs["enum"] is not None:
+            specs["enum"] = specs["enum"].split("|")
+
+        specs_obj = cls(**specs, definition=definition)  # pyrefly: ignore[bad-argument-type]
         logger.debug("Parsed group definition %s to specs %s.", definition, specs_obj)
         return specs_obj
 
@@ -146,7 +154,10 @@ class GroupSpecs:
         if self.bool is not None:
             return BoolGroup.from_specs(self)
 
-        return Group.from_specs(self)
+        if self.enum is not None:
+            return EnumGroup.from_specs(self)
+
+        return FmtGroup.from_specs(self)
 
     def as_dict(self, *, include_none: bool = True) -> dict[str, Any]:
         """Return dictionary containing specs."""
@@ -196,7 +207,6 @@ class Group:
         name: str,
         *,
         rgx: str | None = None,
-        fmt: str | None = None,
         prefix: str | None = None,
         suffix: str | None = None,
         optional: bool = False,
@@ -222,25 +232,13 @@ class Group:
         self.suffix: str = suffix if suffix is not None else ""
         """Group suffix. Added to fixes and regex."""
 
-        self.rgx: str = ""
-        """Regex."""
-        self.fmt: FormatAbstract = Format("s")
-        """Format string object."""
-
-        if fmt:
-            self.fmt = Format(fmt)
-            if not rgx:  # No need to generate rgx if it is provided
-                self.rgx = self.fmt.get_regex()
-
-        # Override regex
-        if rgx:
-            self.rgx = rgx
-
-        if not self.rgx:
+        if not rgx:
             raise GroupParseError(
                 "No regex has been produced. Group definition is missing properties "
                 f"({self.definition})."
             )
+        self.rgx: str = rgx
+        """Regex."""
 
     def __repr__(self) -> str:
         """Human readable information."""
@@ -253,15 +251,7 @@ class Group:
     @classmethod
     def from_specs(cls, specs: GroupSpecs) -> Self:
         """Create Group object from specs object. Check conflicts."""
-        return cls(
-            specs.name,
-            rgx=specs.rgx,
-            fmt=specs.fmt,
-            prefix=specs.pre,
-            suffix=specs.post,
-            optional=specs.opt,
-            definition=specs.definition,
-        )
+        raise NotImplementedError
 
     @classmethod
     def from_string(cls, definition: str) -> Group:
@@ -275,24 +265,44 @@ class Group:
 
     def format(self, value: Any) -> str:
         """Return formatted string from value."""
-        return self.fmt.format(value)
+        raise NotImplementedError
 
     def parse(self, string: str) -> Any:
-        """Parse value from string."""
+        """Parse value from string.
+
+        Raises
+        ------
+        ValueError
+            Parsing has failed (should not be any other type of exception).
+        """
+        return self._parse(self.remove_presuffix(string))
+
+    def add_presuffix(self, string: str, *, escape: bool = True) -> str:
+        prefix, suffix = self.prefix, self.suffix
+        if escape:
+            prefix, suffix = re.escape(prefix), re.escape(suffix)
+        return f"{prefix}{string}{suffix}"
+
+    def remove_presuffix(self, string: str) -> str:
         if self.prefix:
             string = string.removeprefix(self.prefix)
         if self.suffix:
             string = string.removesuffix(self.suffix)
+        return string
 
-        return self.fmt.parse(string)
+    def _parse(self, string: str) -> Any:
+        raise NotImplementedError
 
-    def get_single_fix_result(self, fix: Any) -> tuple[Any, str, str]:
+    def get_single_fix_result(
+        self, fix: Any, *, regex: bool = False
+    ) -> tuple[Any, str, str]:
         """Return the fixed value, fixed string, and regex for a single fix.
 
         Parameters
         ----------
         fix:
             String or value to fix:
+        TODO: doc
 
         Returns
         -------
@@ -304,34 +314,27 @@ class Group:
         fixed_regex: str
             The resulting regex, to use in creating the Finder regex.
         """
-        # if a string, leave it as is
-        if isinstance(fix, str):
-            return (
-                fix,
-                self.prefix + fix + self.suffix,
-                re.escape(self.prefix) + fix + re.escape(self.suffix),
-            )
+        if regex:
+            if not isinstance(fix, str):
+                raise TypeError(
+                    "Fix value must be a string when using regex=True, "
+                    f"received {type(fix)}."
+                )
+            return fix, fix, fix
 
-        # None for optional group
-        if fix is None and self.optional:
-            return fix, "", ""
+        if fix is None:
+            if not self.optional:
+                raise TypeError("Can only fix with None for optional groups.")
+            return None, "", ""
 
-        if isinstance(fix, dt.date | dt.datetime):
-            raise RuntimeError(
-                "Cannot fix a date object to a group not corresponding to a "
-                f"date element ({self})."
-            )
-        if isinstance(fix, bool):
-            raise ValueError(
-                f"{self.name} group has no A|B options, cannot fix with a boolean."
-            )
-
-        # otherwise, assume number
-        fixed_string = self.prefix + self.format(fix) + self.suffix
+        fix, fixed_string = self._get_single_fix_result(fix)
         return fix, fixed_string, re.escape(fixed_string)
 
+    def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
+        raise NotImplementedError
+
     def get_fix_result(
-        self, fix: Any | Sequence[Any]
+        self, fix: Any | Sequence[Any], *, regex: bool = False
     ) -> tuple[Any, str, str] | tuple[list[Any], list[str], str]:
         """Return the fixed value, fixed string, and regex for one or more fix.
 
@@ -358,14 +361,14 @@ class Group:
         if len(fix) == 0:
             raise ValueError("A list of fixes must contain at least one element.")
 
-        results = [self.get_single_fix_result(f) for f in fix]
+        results = [self.get_single_fix_result(f, regex=regex) for f in fix]
         values, strings, regexes = [list(i) for i in zip(*results, strict=True)]
 
         if is_solo:
             return values[0], strings[0], regexes[0]
         return values, strings, "|".join(regexes)
 
-    def fix(self, fix: Any | Sequence[Any]) -> None:
+    def fix(self, fix: Any | Sequence[Any], *, regex: bool = False) -> None:
         """Fix the group regex to a specific value.
 
         Parameters
@@ -374,12 +377,12 @@ class Group:
             A string is directly used as a regular expression, otherwise the
             value is formatted according to the group specifications.
         """
-        values, strings, regex = self.get_fix_result(fix)
+        values, strings, fixed_regex = self.get_fix_result(fix, regex=regex)
 
         self._fixed = True
         self.fixed_value = values
         self.fixed_string = strings
-        self.fixed_regex = regex
+        self.fixed_regex = fixed_regex
 
     def unfix(self) -> None:
         """Unfix value."""
@@ -399,7 +402,7 @@ class Group:
             rgx = self.fixed_regex
         else:
             rgx = self.rgx
-            rgx = re.escape(self.prefix) + rgx + re.escape(self.suffix)
+            rgx = self.add_presuffix(rgx, escape=True)
 
         if self.optional and not self.fixed:
             rgx = f"(?:{rgx})?"
@@ -413,136 +416,67 @@ class Group:
         return rgx
 
 
-class BoolGroup(Group):
-    """Group selecting between two strings.
+class FmtGroup(Group):
+    """Group that uses a format string.
 
-    Syntax is ``bool:<true>[:<false>]``. False option may be omitted if empty.
-    The format ``fmt`` cannot be user-specified.
+    Specific synax: ``fmt=<format string>``.
 
     Parameters
     ----------
-    options:
-        A mapping giving the two options. The False option can be omitted (then
-        automatically set to the empty string).
+    fmt:
+        Format string.
     """
 
     def __init__(
         self,
         name: str,
         *,
-        definition: str = "",
-        options: dict[bool, str],
+        fmt: str | FormatAbstract | None = None,
         rgx: str | None = None,
-        prefix: str | None = None,
-        suffix: str | None = None,
-        optional: bool = False,
+        **kwargs: Any,
     ) -> None:
-        options.setdefault(False, "")
-        if set(options.keys()) != {False, True}:
-            raise GroupParseError(
-                "Invalid bool spec mapping, it should contain boolean keys, with "
-                f"at least True defined ({options}, {definition}).",
-            )
+        if fmt is None:
+            fmt = "s"
+            if rgx is None:
+                rgx = ".*?"
 
-        self.options: dict[bool, str] = options
-        """Dict of the two boolean possibilities."""
+        if isinstance(fmt, str):
+            fmt = Format(fmt)
+            if not rgx:
+                rgx = fmt.get_regex()
 
-        if not rgx:
-            rgx = "|".join(re.escape(s) for s in options.values())
+        self.fmt: FormatAbstract = fmt
+        """Format string object."""
 
-        super().__init__(
-            name=name,
-            rgx=rgx,
-            prefix=prefix,
-            suffix=suffix,
-            optional=optional,
-            definition=definition,
-        )
+        super().__init__(name, rgx=rgx, **kwargs)
 
     @classmethod
     def from_specs(cls, specs: GroupSpecs) -> Self:
         """Create Group object from specs object. Check conflicts."""
-        for attr in ("fmt", "enum"):
-            if getattr(specs, attr) is not None:
-                raise GroupParseError(
-                    f"Cannot specify `{attr}` for a boolean group ({specs.definition})."
-                )
-
-        if specs.bool is None:
-            raise GroupParseError(
-                f"`bool` cannot be None for a boolean group ({specs.definition})"
-            )
-
         return cls(
             specs.name,
-            options=specs.bool,
             rgx=specs.rgx,
+            fmt=specs.fmt,
             prefix=specs.pre,
             suffix=specs.post,
             optional=specs.opt,
             definition=specs.definition,
         )
 
-    def get_single_fix_result(self, fix: Any) -> tuple[Any, str, str]:
-        """Return the fixed value, fixed string, and regex for a single fix.
+    def format(self, value: Any) -> str:
+        return self.fmt.format(value)
 
-        Fix can be a boolean, selecting one of the two options.
-        """
-        if isinstance(fix, bool):
-            fixed_string = self.prefix + self.options[fix] + self.suffix
-            return fix, fixed_string, re.escape(fixed_string)
-        return super().get_single_fix_result(fix)
+    def _parse(self, string: str) -> Any:
+        return self.fmt.parse(string)
 
-    def parse(self, string: str) -> Any:
-        """Parse value from string."""
-        if self.prefix:
-            string = string.removeprefix(self.prefix)
-        if self.suffix:
-            string = string.removesuffix(self.suffix)
-
-        for k, v in self.options.items():
-            if string == v:
-                return k
-        raise ValueError(
-            f"Cannot parse '{string}' into boolean from options {self.options}"
-        )
+    def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
+        # raise against datetime because they silently fail otherwise
+        if isinstance(fix, dt.date | dt.datetime):
+            raise TypeError(f"Cannot fix format group with a {type(fix)}.")
+        return fix, self.add_presuffix(self.fmt.format(fix))
 
 
-class EnumGroup(Group):
-    """Group whose value must be from a fixed set.
-
-    Syntax is ``enum:<A>:<B>:...``.
-    The format ``fmt`` cannot be specified.
-    """
-
-    def __init__(
-        self,
-        name: str,
-        *,
-        definition: str = "",
-        enum: set[str],
-        rgx: str | None = None,
-        prefix: str | None = None,
-        suffix: str | None = None,
-        optional: bool = False,
-    ) -> None:
-        self.enum: set[str] = enum
-
-        if not rgx:
-            rgx = "|".join(re.escape(s) for s in enum)
-
-        super().__init__(
-            name,
-            rgx=rgx,
-            fmt="s",
-            prefix=prefix,
-            suffix=suffix,
-            optional=optional,
-            definition=definition,
-        )
-
-
-class DateGroup(Group):
+class DateGroup(FmtGroup):
     """Group corresponding to a date element.
 
     Specific syntax is all in the name, either:
@@ -626,18 +560,174 @@ class DateGroup(Group):
             definition=specs.definition,
         )
 
-    def get_single_fix_result(self, fix: Any) -> tuple[Any, str, str]:
-        """Return the fixed value, fixed string, and regex for a single fix.
-
-        Fix can be a :mod:`datetime` object from which the correct value will be
-        extracted.
-        """
+    def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
         if isinstance(fix, dt.date | dt.datetime):
             fixed_value = self.date_element.datetime_to_value(fix)
-            fixed_string = self.prefix + self.fmt.format(fixed_value) + self.suffix
-            return fixed_value, fixed_string, re.escape(fixed_string)
+            return fixed_value, self.add_presuffix(self.fmt.format(fixed_value))
 
-        return super().get_single_fix_result(fix)
+        return super()._get_single_fix_result(fix)
+
+
+class BoolGroup(Group):
+    """Group selecting between two strings.
+
+    Syntax is ``bool:<true>[:<false>]``. False option may be omitted if empty.
+    The format ``fmt`` cannot be user-specified.
+
+    Parameters
+    ----------
+    options:
+        A mapping giving the two options. The False option can be omitted (then
+        automatically set to the empty string).
+    """
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        definition: str = "",
+        options: dict[bool, str],
+        rgx: str | None = None,
+        prefix: str | None = None,
+        suffix: str | None = None,
+        optional: bool = False,
+    ) -> None:
+        options.setdefault(False, "")
+        if set(options.keys()) != {False, True}:
+            raise GroupParseError(
+                "Invalid bool spec mapping, it should contain boolean keys, with "
+                f"at least True defined ({options}, {definition}).",
+            )
+
+        self.options: dict[bool, str] = options
+        """Dict of the two boolean possibilities."""
+
+        if not rgx:
+            rgx = "|".join(re.escape(s) for s in options.values())
+
+        super().__init__(
+            name=name,
+            rgx=rgx,
+            prefix=prefix,
+            suffix=suffix,
+            optional=optional,
+            definition=definition,
+        )
+
+    @classmethod
+    def from_specs(cls, specs: GroupSpecs) -> Self:
+        """Create Group object from specs object. Check conflicts."""
+        for attr in ("fmt", "enum"):
+            if getattr(specs, attr) is not None:
+                raise GroupParseError(
+                    f"Cannot specify `{attr}` for a boolean group ({specs.definition})."
+                )
+
+        if specs.bool is None:
+            raise GroupParseError(
+                f"`bool` cannot be None for a boolean group ({specs.definition})"
+            )
+
+        return cls(
+            specs.name,
+            options=specs.bool,
+            rgx=specs.rgx,
+            prefix=specs.pre,
+            suffix=specs.post,
+            optional=specs.opt,
+            definition=specs.definition,
+        )
+
+    def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
+        if isinstance(fix, bool):
+            return fix, self.add_presuffix(self.options[fix])
+        raise TypeError(
+            f"Bool groups can only be fixed with bool value (received {type(fix)})."
+        )
+
+    def format(self, value: str) -> str:
+        if not isinstance(value, str):
+            raise TypeError(
+                f"Bool groups can only format str, received({type(value)})."
+            )
+        return value
+
+    def _parse(self, string: str) -> Any:
+        for k, v in self.options.items():
+            if string == v:
+                return k
+        raise ValueError(
+            f"Cannot parse '{string}' into boolean from options {self.options}"
+        )
+
+
+class EnumGroup(Group):
+    """Group whose value must be from a fixed set.
+
+    Syntax is ``enum:<A>|<B>|...``.
+    The format ``fmt`` cannot be specified.
+
+    Parameters
+    ----------
+    enum
+        List of allowed strings.
+    """
+
+    def __init__(
+        self, name: str, *, enum: Sequence[str], rgx: str | None = None, **kwargs: Any
+    ) -> None:
+        self.enum: list[str] = list(enum)
+        """List of allowed strings."""
+
+        if not rgx:
+            rgx = "|".join(re.escape(s) for s in enum)
+
+        super().__init__(name, rgx=rgx, **kwargs)
+
+    @classmethod
+    def from_specs(cls, specs: GroupSpecs) -> Self:
+        """Create Group object from specs object. Check conflicts."""
+        for attr in ("fmt", "bool"):
+            if getattr(specs, attr) is not None:
+                raise GroupParseError(
+                    f"Cannot specify `{attr}` for an enum group ({specs.definition})."
+                )
+
+        if specs.enum is None:
+            raise GroupParseError(
+                f"`set` cannot be empty for an enum group ({specs.definition})."
+            )
+
+        return cls(
+            specs.name,
+            rgx=specs.rgx,
+            enum=specs.enum,
+            prefix=specs.pre,
+            suffix=specs.post,
+            optional=specs.opt,
+            definition=specs.definition,
+        )
+
+    def _parse(self, string: str) -> Any:
+        if string in self.enum:
+            return string
+        raise ValueError(f"Value '{string}' is not in enumeration {self.enum}.")
+
+    def format(self, value: str) -> str:
+        if not isinstance(value, str):
+            raise TypeError(
+                f"Enum groups can only format str, received({type(value)})."
+            )
+        return value
+
+    def _get_single_fix_result(self, fix: str) -> tuple[Any, str]:
+        if not isinstance(fix, str):
+            raise TypeError(
+                f"Fix value must be a str for enum groups (received {type(fix)})"
+            )
+        if fix not in self.enum:
+            raise KeyError(f"Fix value '{fix}' is not in enumeration {self.enum}")
+        return fix, self.add_presuffix(fix)
 
 
 def get_groups_indices(groups: list[Group], key: GroupKey) -> list[int]:

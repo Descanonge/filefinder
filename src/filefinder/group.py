@@ -69,8 +69,24 @@ class GroupSpecs:
         self.date_element: DateElement | None = None
         self.name_to_date_element()
 
-    def __str__(self) -> str:
-        return str(self.as_dict(include_none=False))
+    def __repr__(self) -> str:
+        out = {}
+        for attr in [
+            "name",
+            "fmt",
+            "bool",
+            "enum",
+            "rgx",
+            "pre",
+            "post",
+            "opt",
+            "date_name",
+            "date_element",
+        ]:
+            value = getattr(self, attr)
+            if value is not None:
+                out[attr] = value
+        return repr(out)
 
     @classmethod
     def from_string(cls, definition: str) -> Self:
@@ -158,24 +174,6 @@ class GroupSpecs:
             return EnumGroup.from_specs(self)
 
         return FmtGroup.from_specs(self)
-
-    def as_dict(self, *, include_none: bool = True) -> dict[str, Any]:
-        """Return dictionary containing specs."""
-        out = {}
-        for attr in [
-            "name",
-            "fmt",
-            "bool",
-            "rgx",
-            "pre",
-            "post",
-            "opt",
-            "date_element",
-        ]:
-            value = getattr(self, attr)
-            if include_none or value is not None:
-                out[attr] = value
-        return out
 
 
 class Group:

@@ -77,31 +77,31 @@ selected either by their index in the filename pattern (starting from 0), or by
 their name. If using a name, all groups with that name will be fixed to the same
 value.
 
-The given value can be:
+The type of the fix value depend on the :ref:`group type<group-types>`:
 
-* a **number**: will be formatted to a string according to the group
-  specification. When scanning files, the string will be properly escaped for
-  use in a regular expression.
-* a **boolean**: if the group has two options (specified with the
-  :ref:`bool<bool>` keyword), one of the options is selected and used as a
-  string.
-* a **string**: the value is directly interpreted as a regular expression and
-  used as-is when scanning files or creating filenames, without further escaping
-  or formatting.
-* a :mod:`datetime` object: date groups will extract the appropriate element
-  from the object
-* **None**: for groups marked as :ref:`optional<opt>`, the group will *not*
-  appear in the filename.
-* a **list** of any of the above: each element will be formatted to a string if
-  not already. When scanning files, all elements are considered by joining them
-  with *OR* (``(value1|value2|...)``), and when generating filenames only the
-  **first** element of the list is used.
+* *format group:* any value corresponding to the format (int for 'd' formats,
+  str for 's' formats, etc.)
+* *date group:* any value corresponding to the format, or a :mod:`datetime`
+  object from which the appropriate value will be extracted
+* *boolean group:* a bool selecting the 'true' or 'false' option
+* *enumeration group:* one of the (string) value defined in the enumeration (any
+  other will raise a KeyError)
+
+Additionally, groups marked as :ref:`optional <opt>` can be fixed with None, in
+which case they will *not* appear in the filename.
+
+Groups can also be fixed with a list of any of the above: when scanning files
+all elements are considered by joining them with *OR* (``(value1|value2|...)``),
+and when generating filenames only the **first** element of the list is used.
+
+Finally, groups can be fixed to a specific regular expression by passing
+argument `regex=True`.
 
 So with the pattern ``%(depth:fmt=.1f)/%(Y)/Temperature_%(Y)-%(m)-%(d).nc``::
 
   >>> finder.fix(depth=3.0)
   will be formatted as "3\.0"
-  >>> finder.fix(depth="[a-z]+")
+  >>> finder.fix(depth="[a-z]+", regex=True)
   will be kept as is
 
 We could keep only the files corresponding to january::
@@ -454,9 +454,3 @@ overridden without affecting it::
   "/data/depth_2.0/2014-05-01.txt"
   >>> finder.make_filename(Y=2015, m=6, d=1)
   "/data/depth_2.0/2015-06-01.txt"  # Y is still fixed to 2014
-
-As for fixing, a value will be appropriately formatted but a string will be left
-untouched::
-
-  >>> finder.make_filename(depth="this-feels-wrong", m=6, d=1, id="a")
-  "/data/depth_this-feels-wrong/2014-06-01_a.txt"

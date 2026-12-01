@@ -40,7 +40,7 @@ For instance when fixing::
         >>> make_date_groups("%Y-%m-%d %H:%M:%S")
         "%(Y)%(m)%(d) %(H):%(M):%(S)"
 
-.. _date_elements:
+.. _date-elements:
 
 Date elements
 =============

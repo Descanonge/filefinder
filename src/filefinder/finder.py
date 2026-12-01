@@ -401,15 +401,29 @@ class Finder:
         their name. If multiple groups share the same name, they are all fixed to the
         same value.
 
-        Values can be a string, or a value that will be formatted using the group format
-        string. A string will be interpreted as a regular expression, so all special
-        characters should be properly escaped. A list of values will be joined by the OR
-        regex '|'. See :ref:`fixing` for details.
+        Fix value types depend on the group type:
+
+        * *format group:* any value corresponding to the format (int for 'd' formats,
+           str for 's' formats, etc.)
+        * *date group:* any value corresponding to the format, or a :mod:`datetime`
+           object from which the appropriate value will be extracted
+        * *boolean group:* a bool selecting the 'true' or 'false' option
+        * *enumeration group:* one of the (string) value defined in the enumeration
+
+        Groups marked as :ref:`optional <opt>` can be fixed with None, in which case
+        they will *not* appear in the filename.
+
+        Groups can also be fixed with a list of any of the above: when scanning files
+        all elements are considered by joining them with *OR* (``(value1|value2|...)``),
+        and when generating filenames only the **first** element of the list is used.
 
         Parameters
         ----------
         fixes:
             Dictionnary of `{group key: value}`.
+        regex:
+            If True, fix values are string used as-is as regular expression (not
+            formatted, not escaped).
         fixes_kw:
             Same as `fixes`. Takes precedence.
         """

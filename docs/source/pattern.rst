@@ -23,8 +23,11 @@ multiple optional properties, separated by colons (in no particular order):
    |                    |                          |values.                         |
    +--------------------+--------------------------+--------------------------------+
    |:ref:`Boolean       |``:bool=<true>[:<false>]``|Choose between two alternatives.|
-   |format<bool>`       |                          |The second option (false) can be|
+   |<bool>`             |                          |The second option (false) can be|
    |                    |                          |omitted when empty.             |
+   +--------------------+--------------------------+--------------------------------+
+   |:ref:`Enum          |``:enum=a|b|c|...``       |Fixed alternatives.             |
+   |<enum>`             |                          |                                |
    +--------------------+--------------------------+--------------------------------+
    |:ref:`Custom        |``:rgx=<custom regex>``   |Specify a custom regular        |
    |regex<rgx>`         |                          |expression directly.            |
@@ -44,35 +47,8 @@ padded with zeros, followed by two possible options::
    parameter_0012_foo.txt
    parameter_2020_bar.txt
 
-Groups are found within the pattern using the parameter
-:class:`group_delimiters<.Finder>`, a tuple of the form 'prefix, start, end' (by
-default ``('%', '(', ')')``). The *start* and *end* must be balanced (no
-parenthesis left open for instance). The prefix can be empty. For instance, by
-passing ``group_delimiters=('', '{', '}')``, the following pattern becomes
-valid: ``"parameter_{param:fmt=04}_{Y}-{m}-{d}.txt"``.
-
-.. _name:
-
-Name
-====
-
 The name can be anything (excluding colons ``:``). It will be used to refer to
 that group when fixing groups or retrieving matches.
-
-To simplify working with dates, FileFinder may consider some groups as
-corresponding to date elements (year, month, hour, etc.) depending on their
-name, namely if:
-
-- the name is of the form ``<date name>__<date element>`` (double underscore)
-- the name is a registered date element (then date name is "date")
-
-See :doc:`handling_dates` for details.
-
-.. tip::
-
-    As all default date elements have names with a single letter (``Y``, ``m``,
-    ``d``, etc.), use multi-character group names to avoid being considered as
-    a date group.
 
 .. note::
 
@@ -81,11 +57,31 @@ See :doc:`handling_dates` for details.
    functions may return more than one result if they are multiple groups with
    that name.
 
+Groups are found within the pattern using the parameter
+:class:`group_delimiters<.Finder>`, a tuple of the form 'prefix, start, end' (by
+default ``('%', '(', ')')``). The *start* and *end* must be balanced (no
+parenthesis left open for instance). The prefix can be empty. For instance, by
+passing ``group_delimiters=('', '{', '}')``, the following pattern becomes
+valid: ``"parameter_{param:fmt=04}_{Y}-{m}-{d}.txt"``.
+
+.. _group-types:
+
+Group types
+===========
+
+There are four group types, depending on the presence mutually exclusive
+properties ``fmt``, ``bool`` and ``enum``.
+
+.. tip::
+
+    If none of these properties are these specified, it will result in a format
+    group accepting anything: ``%(foo)`` is equivalent to
+    ``%(foo:fmt=s:rgx=.*?)`` (like a glob "*" wildcard).
 
 .. _fmt:
 
-Format string
-=============
+Format groups
++++++++++++++
 
 A simple way to specify a group is by using a format string following the
 `Format Mini Language Specification
@@ -107,8 +103,6 @@ In the opposite direction, we can retrieve a value from a filename::
   >>> print(matches['scale'])
   2.5  # a float
 
-If the format is never specified, it defaults to a ``s`` format.
-
 .. warning::
 
    Only s, d, f, e, and E format types are supported.
@@ -123,15 +117,44 @@ If the format is never specified, it defaults to a ``s`` format.
    user is entrusted with making sure the format fill character is adapted to
    the expected values to parse.
 
+.. _date-groups:
+
+Date groups
++++++++++++
+
+Date groups are format groups that correspond to a specific **date element**
+(year, month, hour, etc). Multiple date groups with the same **date name** can
+be managed as a single pseudo-group.
+A group is considered a date group depending on its name, namely if:
+
+- the name is of the form ``<date name>__<date element>`` (double underscore)
+- the name is a registered date element (then date name is "date")
+
+Date groups can be fixed with a :mod`datetime` object: the group will extract
+the correct value from the object, and format using the group's ``fmt``.
+
+If unspecified, the format string ``fmt`` and regular expression ``rgx`` will be
+taken from a list of defaults (see :ref:`date-elements`). Otherwise it will
+behave like a format group (*ie* giving ``fmt`` will generate a regular
+expression unless overridden). There is no guarantee that date parsing will work
+when using a custom format or regular expression
+
+See :doc:`handling_dates` for details.
+
+.. tip::
+
+    As all default date elements have names with a single letter (``Y``, ``m``,
+    ``d``, etc.), use multi-character group names to avoid being considered as
+    a date group.
 
 .. _bool:
 
-Boolean format
-==============
+Boolean group
++++++++++++++
 
-The boolean format allows to easily select between two *strings*. It is
-specified as ``:bool=<true>[:<false>]``. The second option (false) can be
-omitted if empty.
+A boolean group allows to easily select between two *strings*. It is specified
+as ``:bool=<true>[:<false>]``. The second option (false) can be omitted if
+empty. It can be fixed with a boolean.
 
 For example ``my_file%(special:bool=_special).txt`` would match both
 "my_file.txt" and "my_file_special.txt". We can select only 'special'
@@ -146,10 +169,31 @@ and select either like so:
     my_file_bad.txt
 
 
+.. _enum:
+
+Enumeration group
++++++++++++++++++
+
+An enumeration group allows to select among a restricted list of strings. It is
+specified as ``:enum=a|b|c:...``. It can only be fixed with a member of the
+enumeration.
+
+For instance, if we want to restrict to a given set of variables::
+
+    >>> finder = Finder("%(var:enum=SST|SSH|u|v).txt")
+    >>> finder.fix(var="SST")
+    >>> finder.fix(var=["SST", "SSH"])
+
+    >>> finder.fix(var="not registered")
+    KeyError
+
+Other flags
+===========
+
 .. _opt:
 
 Optional flag
-=============
++++++++++++++
 
 The optional flag ``:opt`` marks the group as an optional part of the pattern.
 It can be thought as appending a ``?`` to the group regular expression.
@@ -164,7 +208,7 @@ filename<generate-filenames>`.
 .. _pre-post:
 
 Prefix and suffix
-=================
++++++++++++++++++
 
 The prefix and suffix will be added to formatted values, as well as to the group
 regex (correctly escaped). They are removed before parsing values.
@@ -176,15 +220,13 @@ parse the value as an integer when present.
 .. _rgx:
 
 Custom regex
-============
+++++++++++++
 
-Finally, one can directly specify the regular expression to use. This will
-supersede the regex from a date element or the one generated from the format
-string if specified.
-For instance::
+One can directly specify the regular expression to use. This will supersede the
+regex generated by default (from a date element or format string for instance).
+For example::
 
   idx_%(idx:rgx=\d+?)
-
 
 .. important::
 

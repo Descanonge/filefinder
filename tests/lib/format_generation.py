@@ -105,7 +105,7 @@ class FormatSpecs:
             strat = st.text(
                 alphabet=st.characters(
                     max_codepoint=MAX_CODEPOINT,
-                    exclude_categories=exclude_cat,  # type: ignore[arg-type]
+                    exclude_categories=exclude_cat,  # pyrefly: ignore[bad-argument-type]
                     exclude_characters=exclude,
                 ),
                 max_size=MAX_TEXT_SIZE,

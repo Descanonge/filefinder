@@ -37,6 +37,8 @@ class GroupSpecsDrawn:
     """Bool elements of a bool spec."""
     bool_elts_sep: str = ":"
     """Bool elements separator (either colon or empty)"""
+    enum_elts: list[str] = field(default_factory=list)
+    """Enum elements."""
     opt: bool = False
     """Option flag."""
     pre: str = ""
@@ -72,6 +74,8 @@ class GroupSpecsDrawn:
             rgx = self.rgx
         elif "bool" in self:
             rgx = "|".join(re.escape(x) for x in self.bool_elts)
+        elif "enum" in self:
+            rgx = "|".join(re.escape(x) for x in self.enum_elts)
         elif "fmt" in self:
             assert self.fmt_struct is not None
             rgx = self.fmt_struct.get_regex(capture=False)
@@ -98,6 +102,8 @@ class GroupSpecsDrawn:
             elif spec == "bool":
                 a, b = self.bool_elts
                 out += f":bool={a}{self.bool_elts_sep}{b}"
+            elif spec == "enum":
+                out += f":enum={'|'.join(self.enum_elts)}"
             else:
                 raise ValueError(f"Unknown spec '{spec}'")
 
@@ -122,6 +128,8 @@ class GroupSpecsDrawn:
 
         if "bool" in self:
             return st.booleans()
+        if "enum" in self:
+            return st.sampled_from(list(self.enum_elts))
         if "fmt" in self and self.fmt_struct is not None:
             return self.fmt_struct.get_value_strategy(
                 for_pattern=for_pattern, for_filename=for_filename
@@ -139,6 +147,9 @@ class GroupSpecsDrawn:
             s = value
         elif "bool" in self:
             s = self.bool_elts[not value]
+        elif "enum" in self:
+            assert isinstance(value, str)
+            s = value
         elif "fmt" in self:
             s = form(self.fmt, value)
         else:
@@ -250,7 +261,7 @@ class StGroup:
             exclude_categories=["C"],
             max_codepoint=MAX_CODEPOINT,
         )
-        reserved_kw = ["fmt", "bool", "rgx", "opt"]
+        reserved_kw = ["fmt", "bool", "rgx", "opt", "enum"]
 
         strat = st.text(alphabet=alphabet, max_size=MAX_TEXT_SIZE, **kwargs)
         strat = strat.filter(lambda s: s not in reserved_kw)
@@ -273,6 +284,11 @@ class StGroup:
         return strat()
 
     @classmethod
+    def enum_elts(cls, *, for_filename: bool = False) -> st.SearchStrategy[list[str]]:
+        """Choose valid strings."""
+        return st.lists(cls.text(for_filename=for_filename, min_size=1), min_size=1)
+
+    @classmethod
     def pre_post(cls, *, for_filename: bool = False) -> st.SearchStrategy[str]:
         return cls.text(for_filename=for_filename, min_size=1)
 
@@ -284,17 +300,18 @@ class StGroup:
     def _group(
         cls,
         group_type: type[G],
+        *,
+        name: str | None = None,
         ignore: Sequence[str] | None = None,
         fmt_kind: str = "sdfeE",
-        *,
         parsable: bool = False,
         for_filename: bool = False,
     ) -> st.SearchStrategy[G]:
         if ignore is None:
             ignore = []
-        specs = {"fmt", "rgx", "bool"} - set(ignore)
+        specs = {"fmt", "rgx", "bool", "enum"} - set(ignore)
         if not specs:
-            raise ValueError("Not all fmt, rgx, and bool can be ignored.")
+            raise ValueError("Not all fmt, rgx, bool and enum can be ignored.")
 
         flags = {"opt", "pre", "post"} - set(ignore)
 
@@ -313,7 +330,7 @@ class StGroup:
 
             chosen = draw(spec_strat)
 
-            if parsable and "rgx" in chosen and ("fmt" in chosen or "bool" in chosen):
+            if parsable and "rgx" in chosen and {"fmt", "bool", "enum"} & set(chosen):
                 # There is no guarantee that the rgx is compatible with values
                 # chosen and formatted by bool or fmt.
                 chosen.remove("rgx")
@@ -329,10 +346,16 @@ class StGroup:
                 )
 
             args: dict[str, Any] = {}
-            args["name"] = draw(cls.name())
+            args["name"] = name if name is not None else draw(cls.name())
 
-            if "bool" in chosen and "fmt" in chosen:
-                chosen.remove("fmt")
+            conflicts = {"fmt", "bool", "enum"} & set(chosen)
+            if conflicts:
+                for x in ("fmt", "bool", "enum"):
+                    if len(conflicts) <= 1:
+                        break
+                    if x in conflicts:
+                        conflicts.remove(x)
+                        chosen.remove(x)
 
             # Randomize order
             chosen_ordered = draw(st.permutations(chosen))
@@ -352,6 +375,10 @@ class StGroup:
                 else:
                     args["bool_elts_sep"] = draw(st.sampled_from(["", ":"]))
                 to_draw.remove("bool")
+
+            if "enum" in chosen:
+                args["enum_elts"] = draw(cls.enum_elts(for_filename=for_filename))
+                to_draw.remove("enum")
 
             if "rgx" in chosen:
                 args["rgx"] = draw(cls.rgx(for_filename=for_filename))
@@ -373,7 +400,7 @@ class StGroup:
         return strat(fmt_kind)
 
     @classmethod
-    def group(cls, **kwargs: Any) -> st.SearchStrategy[GroupValue]:
+    def group(cls, **kwargs: Any) -> st.SearchStrategy[GroupSpecsDrawn]:
         """Generate group structure.
 
         Specs (fmt, rgx, bool, opt) are put in any order, and not necessarily drawn.
@@ -386,11 +413,11 @@ class StGroup:
             Kinds of format to generate.
         parsable:
             If true, group is made to be able to generate a value and parse it back.
-            Spec `rgx` is removed if `bool` or `fmt` is present. No format of type 's'
-            is generated.
+            Spec `rgx` is removed if `bool`, `enum` or `fmt` is present. No format of
+            type 's' is generated.
 
         """
-        return cls._group(GroupValue, **kwargs)
+        return cls._group(GroupSpecsDrawn, **kwargs)
 
     @classmethod
     def group_value(
@@ -515,6 +542,38 @@ examples.add(
     regex="a|",
 )
 
+## Enum
+examples.add(
+    "enum_one:enum=a",
+    GroupSpecsDrawn(
+        "enum_one",
+        enum_elts=["a"],
+        ordered_specs=["enum"],
+    ),
+    regex="a",
+)
+
+examples.add(
+    "enum_two:enum=enuma:enumb",
+    GroupSpecsDrawn(
+        "enum_two",
+        enum_elts=["enuma", "enumb"],
+        ordered_specs=["enum"],
+    ),
+    regex="enuma|enumb",
+)
+
+examples.add(
+    "enum_three:enum=0:1.5:2",
+    GroupSpecsDrawn(
+        "enum_three",
+        enum_elts=["0", "1.5", "2"],
+        ordered_specs=["enum"],
+    ),
+    regex=r"0|1\.5|2",
+)
+
+
 ## Prefix/Suffix
 examples.add(
     "prefix_int:fmt=02d:pre=_",
@@ -549,6 +608,17 @@ examples.add(
         ordered_specs=["bool", "pre"],
     ),
     regex="a|b",
+)
+
+examples.add(
+    "prefix_enum:enum=a:b:c:pre=_",
+    GroupSpecsDrawn(
+        "prefix_enum",
+        enum_elts=["a", "b", "c"],
+        pre="_",
+        ordered_specs=["enum", "pre"],
+    ),
+    regex="a|b|c",
 )
 
 examples.add(

@@ -9,8 +9,17 @@ from lib import assert_fixed, assert_unfixed, form
 from lib.format_generation import FormatSpecs, StFormat
 from lib.group_generation import GroupSpecsDrawn, GroupValue, StGroup, examples
 
+from filefinder.date_elements import DateElement
 from filefinder.format import Format
-from filefinder.group import BoolGroup, Group, GroupParseError, GroupSpecs
+from filefinder.group import (
+    BoolGroup,
+    DateGroup,
+    EnumGroup,
+    FmtGroup,
+    Group,
+    GroupParseError,
+    GroupSpecs,
+)
 
 
 def assert_grp(spec: str, expected_rgx: str, expected_fmt: str) -> None:
@@ -30,6 +39,11 @@ class TestGroupDefinition:
             assert specs.bool == ref.options
         else:
             assert specs.bool is None
+
+        if "enum" in ref:
+            assert specs.enum == ref.enum_elts
+        else:
+            assert specs.enum is None
 
         for key in ["fmt", "rgx", "pre", "post"]:
             if key in ref:
@@ -63,6 +77,10 @@ class TestGroupDefinition:
             assert isinstance(g, BoolGroup)
             assert g.options == ref.options
 
+        if "enum" in ref:
+            assert isinstance(g, EnumGroup)
+            assert g.enum == ref.enum_elts
+
         if "pre" in ref:
             assert g.prefix == ref.pre
         if "post" in ref:
@@ -70,6 +88,9 @@ class TestGroupDefinition:
 
         assert g.rgx == ref.get_regex()
         assert g.get_regex() == ref.get_regex(matching=True)
+
+        # str does not fail
+        str(g)
 
     def test_parse(self) -> None:
         """Test if a group can parse a value."""
@@ -87,12 +108,24 @@ class TestGroupDefinition:
         assert g.parse("a") is True
         assert g.parse("") is False
 
+        for name in ["enum_one", "enum_two", "enum_three"]:
+            ex = examples.examples[name]
+            g = examples.get_group(name)
+            for v in ex.enum_elts:
+                assert g.parse(v) == v
+            with pytest.raises(ValueError):
+                g.parse("not in enum")
+
         g = examples.get_group("prefix_int")
         assert g.parse("_05") == 5
         g = examples.get_group("suffix_str")
         assert g.parse("a._") == "a."
         g = examples.get_group("prefix_opt")
         assert g.parse("_a.") == "a."
+        g = examples.get_group("prefix_enum")
+        assert g.parse("_a") == "a"
+        g = examples.get_group("prefix_bool")
+        assert g.parse("_a") is True
 
     @given(StGroup.group_value(parsable=True))
     def test_parse_hp(self, ref: GroupValue) -> None:
@@ -114,9 +147,8 @@ class TestGroupDefinition:
             # no argument given
             "bad:fmt=",
             "bad:pre=:opt",
-            # missing properties
-            "bad",
-            "bad:pre=_",
+            "bad:enum=",
+            "bad:bool=",
             # properties specified twice
             "bad:opt:fmt=02d:opt",
             "bad:rgx=foo:rgx=bar",
@@ -144,16 +176,23 @@ class TestGroupDefinition:
             ("m", r"(\d\d)", "02d"),
             ("x", r"(\d{8})", "s"),
             ("F", r"(\d{4}-\d\d-\d\d)", "s"),
+            ("test", "(.*?)", "s"),
         ],
     )
-    def test_some_default_date_elements(
+    def test_some_defaults(
         self, name: str, expected_rgx: str, expected_fmt: str
     ) -> None:
-        """Test various default names."""
         assert_grp(name, expected_rgx, expected_fmt)
 
-    def test_default_overwrite(self) -> None:
-        """Test if rgx and fmt overwrite correctly the defaults."""
+    def test_default_date_elements(self) -> None:
+        for element in DateElement.ELEMENTS.values():
+            grp = Group.from_string(element.key)
+            assert isinstance(grp, DateGroup)
+            assert grp.rgx == element.regex
+            assert grp.fmt.fmt == element.fmt
+
+    def test_date_default_overwrite(self) -> None:
+        """Test if rgx and fmt overwrite correctly the date elements defaults."""
         assert_grp("Y:rgx=foo", "(foo)", "04d")
         assert_grp("Y:rgx=foo:fmt=s", "(foo)", "s")
         assert_grp("Y:rgx=foo:fmt=s:opt", "((?:foo)?)", "s")
@@ -162,7 +201,6 @@ class TestGroupDefinition:
 
 class TestGroupFix:
     def test_fix(self) -> None:
-
         g = Group.from_string("foo:fmt=02d")
         g.fix(1)
         assert_fixed(g, 1, "01", "01")
@@ -173,11 +211,15 @@ class TestGroupFix:
 
         g = Group.from_string("foo:fmt=s")
         g.fix("a.")
-        assert_fixed(g, "a.", "a.", "a.")
+        assert_fixed(g, "a.", "a.", r"a\.")
 
         g = Group.from_string("foo:bool=a.:b.")
         g.fix(True)
         assert_fixed(g, True, "a.", r"a\.")
+
+        g = Group.from_string("foo:enum=a.:b.")
+        g.fix("a.")
+        assert_fixed(g, "a.", "a.", r"a\.")
 
         g = Group.from_string("foo:fmt=02d:opt:pre=_")
         g.fix(1)
@@ -189,17 +231,22 @@ class TestGroupFix:
     def test_number_format(self, ref: FormatSpecs, number: float) -> None:
         fmt = ref.format_string
         g = Group.from_string(f"foo:fmt={fmt}")
+        assert isinstance(g, FmtGroup)
         g.fix(number)
         assert_fixed(g, number, form(fmt, number), re.escape(form(fmt, number)))
         g.unfix()
         assert_unfixed(g)
 
+        with pytest.raises(ValueError):
+            g.fix("str not allowed")
+
     @given(*StFormat.format_and_value(kind="s"))
     def test_s_format(self, ref: FormatSpecs, value: str) -> None:
         g = Group.from_string(f"foo:fmt={ref.format_string}")
         g.fix(value)
-        assert_fixed(g, value, value, value)
-        assert g.get_regex() == f"({value})"
+        fmt = Format(ref.format_string)
+        formatted = fmt.format(value)
+        assert_fixed(g, value, formatted, re.escape(formatted))
 
     def test_bool_value(self) -> None:
         g = Group.from_string("foo:bool=true.:false.")
@@ -207,6 +254,19 @@ class TestGroupFix:
         assert_fixed(g, True, "true.", r"true\.")
         g.fix(False)
         assert_fixed(g, False, "false.", r"false\.")
+
+        with pytest.raises(TypeError):
+            g.fix("str not allowed")
+
+    @given(
+        ref=StGroup.group(name="foo", ignore=["rgx", "enum"]),
+        value=st.text(max_size=32),
+    )
+    def test_regex(self, ref: GroupSpecsDrawn, value: str) -> None:
+        g = Group.from_string(ref.definition)
+
+        g.fix(value, regex=True)
+        assert_fixed(g, value, value, value)
 
     @given(
         elements=st.lists(st.integers(), min_size=1),
@@ -225,6 +285,16 @@ class TestGroupFix:
 
         with pytest.raises(ValueError):
             g.fix([])
+
+    @pytest.mark.parametrize("definition", ["foo:fmt=d", "foo:fmt=s", "foo:bool=a:b"])
+    def test_regex_list(self, definition: str) -> None:
+        g = Group.from_string(definition)
+        regexes = ["a.", "b.", "c."]
+        g.fix(regexes, regex=True)
+        assert_fixed(g, regexes, regexes, "|".join(regexes))
+
+        with pytest.raises(TypeError):
+            g.fix(["a.", 0], regex=True)
 
     @given(a=st.integers(), b=st.integers())
     def test_unfix(self, a: int, b: int) -> None:

@@ -173,7 +173,7 @@ class GroupSpecs:
         if self.enum is not None:
             return EnumGroup.from_specs(self)
 
-        return FmtGroup.from_specs(self)
+        return FormatGroup.from_specs(self)
 
 
 class Group:
@@ -184,7 +184,7 @@ class Group:
     name:
         Group name.
     rgx:
-        Regex. Will override any default regex or regex created from `fmt`.
+        Regex. Will override any default regex or regex created from ``fmt``.
     fmt:
         Format string. Will be used to format numeric values, and to create a regex
         matching that format.
@@ -235,7 +235,7 @@ class Group:
                 "No regex has been produced. Group definition is missing properties "
                 f"({self.definition})."
             )
-        self.rgx: str = rgx
+        self.regex: str = rgx
         """Regex."""
 
     def __repr__(self) -> str:
@@ -326,7 +326,7 @@ class Group:
             return None, "", ""
 
         fix, fixed_string = self._get_single_fix_result(fix)
-        return fix, fixed_string, re.escape(fixed_string)
+        return fix, self.add_presuffix(fixed_string), re.escape(fixed_string)
 
     def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
         raise NotImplementedError
@@ -399,8 +399,8 @@ class Group:
         if self.fixed_regex is not None:
             rgx = self.fixed_regex
         else:
-            rgx = self.rgx
             rgx = self.add_presuffix(rgx, escape=True)
+            rgx = self.regex
 
         if self.optional and not self.fixed:
             rgx = f"(?:{rgx})?"
@@ -414,7 +414,7 @@ class Group:
         return rgx
 
 
-class FmtGroup(Group):
+class FormatGroup(Group):
     """Group that uses a format string.
 
     Specific synax: ``fmt=<format string>``.
@@ -443,7 +443,7 @@ class FmtGroup(Group):
             if not rgx:
                 rgx = fmt.get_regex()
 
-        self.fmt: FormatAbstract = fmt
+        self.format_obj: FormatAbstract = fmt
         """Format string object."""
 
         super().__init__(name, rgx=rgx, **kwargs)
@@ -462,19 +462,19 @@ class FmtGroup(Group):
         )
 
     def format(self, value: Any) -> str:
-        return self.fmt.format(value)
+        return self.format_obj.format(value)
 
     def _parse(self, string: str) -> Any:
-        return self.fmt.parse(string)
+        return self.format_obj.parse(string)
 
     def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
         # raise against datetime because they silently fail otherwise
         if isinstance(fix, dt.date | dt.datetime):
             raise TypeError(f"Cannot fix format group with a {type(fix)}.")
-        return fix, self.add_presuffix(self.fmt.format(fix))
+        return fix, self.format_obj.format(fix)
 
 
-class DateGroup(FmtGroup):
+class DateGroup(FormatGroup):
     """Group corresponding to a date element.
 
     Specific syntax is all in the name, either:
@@ -561,7 +561,7 @@ class DateGroup(FmtGroup):
     def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
         if isinstance(fix, dt.date | dt.datetime):
             fixed_value = self.date_element.datetime_to_value(fix)
-            return fixed_value, self.add_presuffix(self.fmt.format(fixed_value))
+            return fixed_value, self.format_obj.format(fixed_value)
 
         return super()._get_single_fix_result(fix)
 
@@ -638,7 +638,7 @@ class BoolGroup(Group):
 
     def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
         if isinstance(fix, bool):
-            return fix, self.add_presuffix(self.options[fix])
+            return fix, self.options[fix]
         raise TypeError(
             f"Bool groups can only be fixed with bool value (received {type(fix)})."
         )
@@ -725,7 +725,7 @@ class EnumGroup(Group):
             )
         if fix not in self.enum:
             raise KeyError(f"Fix value '{fix}' is not in enumeration {self.enum}")
-        return fix, self.add_presuffix(fix)
+        return fix, fix
 
 
 def get_groups_indices(groups: list[Group], key: GroupKey) -> list[int]:

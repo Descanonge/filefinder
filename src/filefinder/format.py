@@ -59,8 +59,8 @@ class FormatAbstract:
 
     Parameters
     ----------
-    fmt:
-        Format string.
+    format_string:
+        Format string (for instance ``04d``, ``s``, ``.2f``).
     params:
         Mapping of options/parameters of the format mini-language to their values.
         (type, fill, align, sign, alternate, zero, width, grouping, precision).
@@ -69,8 +69,8 @@ class FormatAbstract:
 
     ALLOWED_TYPES = "sdfeE"
 
-    def __init__(self, fmt: str, params: Mapping[str, Any]) -> None:
-        self.fmt: str = fmt
+    def __init__(self, format_string: str, params: Mapping[str, Any]) -> None:
+        self.format_string: str = format_string
 
         self.type: str = params["type"]
         """Format type (sdfeE)."""
@@ -98,11 +98,11 @@ class FormatAbstract:
             )
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}[{self.fmt}]"
+        return f"{type(self).__name__}[{self.format_string}]"
 
     def format(self, value: Any) -> str:
         """Return formatted string of a value."""
-        return f"{{:{self.fmt}}}".format(value)
+        return f"{{:{self.format_string}}}".format(value)
 
     def get_fill_regex(self) -> str:
         """Return regex for matching fill characters."""
@@ -170,7 +170,7 @@ class FormatString(FormatAbstract):
         m = re.fullmatch(pattern, s)
         if m is None:
             raise ValueError(
-                f"Error parsing '{s}' with format '{self.fmt}' and pattern '{pattern}'"
+                f"Error parsing '{s}' with format '{self.format_string}' and pattern '{pattern}'"
             )
         return m.group(1)
 
@@ -209,7 +209,7 @@ class FormatNumberAbstract(FormatAbstract):
             raise DangerousFormatError(
                 f"Dangerous combination of fill character '{self.fill}', "
                 f"alignement '{self.align}' and sign '{self.sign}' for "
-                f"format '{self.fmt}'"
+                f"format '{self.format_string}'"
             )
 
     def prepare_parse(self, s: str) -> str:
@@ -227,7 +227,7 @@ class FormatNumberAbstract(FormatAbstract):
         m = re.fullmatch(pattern, s)
         if m is None:
             raise ValueError(
-                f"Error parsing '{s}' with format '{self.fmt}' and pattern '{pattern}'"
+                f"Error parsing '{s}' with format '{self.format_string}' and pattern '{pattern}'"
             )
         # join all capturing groups (sign, number)
         s = "".join(m.groups(""))
@@ -357,11 +357,11 @@ FORMAT_CLASSES: dict[str, type[FormatAbstract]] = {
 }
 
 
-def Format(fmt: str) -> FormatAbstract:  # noqa: N802
+def Format(format_string: str) -> FormatAbstract:  # noqa: N802
     """Parse format parameters and return appropriate Format object."""
-    m = FORMAT_PATTERN.fullmatch(fmt)
+    m = FORMAT_PATTERN.fullmatch(format_string)
     if m is None:
-        raise FormatParsingError(f"Format-string '{fmt}' not valid.")
+        raise FormatParsingError(f"Format-string '{format_string}' not valid.")
     params = m.groupdict()
 
     kind = params["type"]
@@ -405,4 +405,4 @@ def Format(fmt: str) -> FormatAbstract:  # noqa: N802
             f"Invalid format kind '{kind}', "
             f"expected one of '{list(FORMAT_CLASSES.keys())}'."
         )
-    return FORMAT_CLASSES[kind](fmt, params)
+    return FORMAT_CLASSES[kind](format_string, params)

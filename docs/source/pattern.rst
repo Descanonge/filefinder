@@ -196,7 +196,7 @@ Optional flag
 +++++++++++++
 
 The optional flag ``:opt`` marks the group as an optional part of the pattern.
-It can be thought as appending a ``?`` to the group regular expression.
+It essentially appends ``?`` to the group regular expression.
 
 For instance, ``A%(param:fmt=d:opt).txt`` would match "A.txt" and "A0.txt".
 If the group is not present, the parsed value will be `None`. When fixed to

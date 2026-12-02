@@ -262,7 +262,10 @@ class Group:
         return self._fixed
 
     def format(self, value: Any) -> str:
-        """Return formatted string from value."""
+        """Return formatted string from value.
+
+        Does not add prefix or suffix.
+        """
         raise NotImplementedError
 
     def parse(self, string: str) -> Any:
@@ -275,21 +278,30 @@ class Group:
         """
         return self._parse(self.remove_presuffix(string))
 
-    def add_presuffix(self, string: str, *, escape: bool = True) -> str:
+    def _parse(self, string: str) -> Any:
+        raise NotImplementedError
+
+    def add_presuffix(self, string: str, *, escape: bool = False) -> str:
+        """Add prefix and suffix to string.
+
+        Parameters
+        ----------
+        escape:
+            If true, escape prefix and suffix for use in regular expression. `string` is
+            not modified.
+        """
         prefix, suffix = self.prefix, self.suffix
         if escape:
             prefix, suffix = re.escape(prefix), re.escape(suffix)
         return f"{prefix}{string}{suffix}"
 
     def remove_presuffix(self, string: str) -> str:
+        """Remove prefix and suffix from string."""
         if self.prefix:
             string = string.removeprefix(self.prefix)
         if self.suffix:
             string = string.removesuffix(self.suffix)
         return string
-
-    def _parse(self, string: str) -> Any:
-        raise NotImplementedError
 
     def get_single_fix_result(
         self, fix: Any, *, regex: bool = False
@@ -460,6 +472,10 @@ class FormatGroup(Group):
         )
 
     def format(self, value: Any) -> str:
+        """Return formatted string from value.
+
+        Does not add prefix or suffix.
+        """
         return self.format_obj.format(value)
 
     def _parse(self, string: str) -> Any:
@@ -641,7 +657,11 @@ class BoolGroup(Group):
             f"Bool groups can only be fixed with bool value (received {type(fix)})."
         )
 
-    def format(self, value: Any) -> str:
+    def format(self, value: bool) -> str:  # noqa: FBT001
+        """Return formatted string from value.
+
+        Does not add prefix or suffix.
+        """
         if isinstance(value, bool):
             return self.options[value]
         raise TypeError(
@@ -710,6 +730,10 @@ class EnumGroup(Group):
         raise ValueError(f"Value '{string}' is not in enumeration {self.enum}.")
 
     def format(self, value: str) -> str:
+        """Return formatted string from value.
+
+        Does not add prefix or suffix.
+        """
         if not isinstance(value, str):
             raise TypeError(
                 f"Enum groups can only format str, received({type(value)})."

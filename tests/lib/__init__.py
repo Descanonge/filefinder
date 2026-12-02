@@ -1,6 +1,6 @@
 """General utilities for testing."""
 
-import sys
+from collections.abc import Iterable
 from typing import Any, Protocol, TypeVar
 
 import hypothesis.strategies as st

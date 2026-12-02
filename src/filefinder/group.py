@@ -399,17 +399,15 @@ class Group:
         if self.fixed_regex is not None:
             rgx = self.fixed_regex
         else:
-            rgx = self.add_presuffix(rgx, escape=True)
             rgx = self.regex
 
-        if self.optional and not self.fixed:
-            rgx = f"(?:{rgx})?"
-            # Note we don't use "({rgx})?", because if missing from the filename we
-            # couldn't retrieve the start and end indices of the group.
-            # (m.start(i) would return -1)
+        if self.prefix or self.suffix:
+            rgx = self.add_presuffix(f"(?:{rgx})", escape=True)
 
         # Make it matching
         rgx = f"({rgx})"
+        if self.optional and not self.fixed:
+            rgx = f"{rgx}?"
 
         return rgx
 

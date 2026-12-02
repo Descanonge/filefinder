@@ -632,7 +632,7 @@ class Finder:
             )
 
         match_list = [
-            GroupMatch.from_match(grp, m, i) for i, grp in enumerate(self.groups)
+            GroupMatch(grp, m.group(i + 1)) for i, grp in enumerate(self.groups)
         ]
         return FileMatch(self.root, filename, match_list)
 

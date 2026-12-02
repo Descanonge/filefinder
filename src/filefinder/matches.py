@@ -1,12 +1,11 @@
 """Matches management."""
 
 import logging
-import re
 import warnings
 from collections.abc import Iterator, Sequence
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Self
+from typing import Any
 
 from .dates import DateParser, DefaultDate
 from .group import Group, GroupKey, get_date_names, get_groups_indices
@@ -26,33 +25,11 @@ class ParseStatus(StrEnum):
 class GroupMatch:
     """Value extracted from a filename for a single group."""
 
-    @classmethod
-    def from_match(cls, group: Group, match: re.Match, idx: int) -> Self:
-        """Return GroupMatch object from a re.Match object.
-
-        Parameters
-        ----------
-        group
-            Group used to get this match.
-        match
-            Match object for the complete filename.
-        idx
-            Index of the group in the match object.
-        """
-        match_str = match.group(idx + 1)
-        start = match.start(idx + 1)
-        end = match.end(idx + 1)
-        return cls(group, match_str, start, end)
-
-    def __init__(self, group: Group, match_str: str, start: int, end: int) -> None:
+    def __init__(self, group: Group, match_str: str | None) -> None:
         self.group: Group = group
         """Group used to get this match."""
-        self.match_str: str = match_str
+        self.match_str: str = match_str if match_str is not None else ""
         """String matched in the filename."""
-        self.start: int = start
-        """Start index of match in the filename."""
-        self.end: int = end
-        """End index of match in the filename."""
         self._parsed: Any | ParseStatus = ParseStatus.NOT_PARSED
 
     def __repr__(self) -> str:

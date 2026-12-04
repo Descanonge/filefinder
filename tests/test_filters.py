@@ -134,7 +134,7 @@ class TestFilterExecute:
         self, filename: str, groups: Sequence[Group], values: Sequence[Any]
     ) -> FileMatch:
         matches = [
-            GroupMatch(group, str(value), -1, -1)
+            GroupMatch(group, str(value))
             for group, value in zip(groups, values, strict=True)
         ]
         return FileMatch(Path(), Path(filename), matches)
@@ -220,7 +220,7 @@ class TestParseFailure:
         filematch = FileMatch(
             Path(),
             Path("abc_1"),
-            [GroupMatch(g1, "abc", 0, 0), GroupMatch(g2, "2", 0, 0)],
+            [GroupMatch(g1, "abc"), GroupMatch(g2, "2")],
         )
 
         def func(x: int | str) -> bool:
@@ -254,7 +254,7 @@ class TestParseFailure:
         filematch = FileMatch(
             Path(),
             Path("2086_2087"),
-            [GroupMatch(g1, "2086", 0, 0), GroupMatch(g2, "2087", 0, 0)],
+            [GroupMatch(g1, "2086"), GroupMatch(g2, "2087")],
         )
 
         def func(_: Any) -> bool:

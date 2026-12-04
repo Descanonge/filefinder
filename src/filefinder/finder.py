@@ -6,7 +6,7 @@ import logging
 import os
 import re
 import warnings
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal, overload
 
@@ -259,7 +259,7 @@ class Finder:
         ]
 
         fixed_groups = [
-            (i, g.fixed_value) for i, g in enumerate(self.groups) if g.fixed
+            (i, g._fix[1]) for i, g in enumerate(self.groups) if g._fix is not None
         ]
         if fixed_groups:
             s.append("fixed groups:")
@@ -638,9 +638,10 @@ class Finder:
 
     def make_filename(
         self,
-        fixes: dict | None = None,
+        fixes: Mapping[GroupKey, Any] | None = None,
         *,
         relative: bool = False,
+        fixes_str: Mapping[GroupKey, str] | None = None,
         **kw_fixes: Any,
     ) -> Path:
         """Create a filename by supplying values for all groups.
@@ -654,14 +655,17 @@ class Finder:
         Parameters
         ----------
         fixes:
-            Dictionnary of fixes (group name or index: value). For details, see
+            A mapping of fixes (group name or index: value). For details, see
             :func:`fix`. Will (temporarily) override a previously fixed value. If fix is
             a list, first item will be used.
         relative:
             If the filename should be relative to the finder root directory.
             Default is False.
+        fixes_str:
+            A mapping of fixes that will be taken as-is, without any formatting. Takes
+            precedence other fixes arguments.
         kw_fixes:
-            Same as `fixes`. Takes precedence.
+            Same as `fixes`. Takes precedence over it.
 
         Raises
         ------
@@ -676,35 +680,52 @@ class Finder:
 
         if fixes is None:
             fixes = {}
-        fixes.update(**kw_fixes)
+        fixes = dict(fixes) | kw_fixes
 
-        segments = self.segments.copy()
+        if fixes_str is None:
+            fixes_str = {}
 
-        fixed_strings: list[str | list[str] | None] = []
+        # fixed_strings for each group, None means group is not fixed
+        fixed_strings: list[str | None] = []
+        # Start by fixed groups
         for group in self.groups:
-            if group.fixed_string is not None:
-                fixed_strings.append(group.fixed_string)
+            if group._fix is not None:
+                kind, value = group._fix
+                if kind.startswith("list_"):
+                    value = value[0]
+                if kind.endswith("value"):
+                    if group.optional and value is None:
+                        value = ""
+                    else:
+                        value = group.add_presuffix(group.format(value))
+                fixed_strings.append(value)
+
             elif group.optional:
                 fixed_strings.append("")
+
             else:
                 fixed_strings.append(None)
 
-        fixed_string: str | list[str] | None
+        # Fixes passed as arguments (to be formatted)
         for key, value in fixes.items():
             for i in get_groups_indices(self.groups, key):
                 group = self.groups[i]
-                _, fixed_string, _ = group.get_fix_result(value)
-                fixed_strings[i] = fixed_string
+                fixed_strings[i] = group.add_presuffix(group.format(value))
 
+        # Fixes passed (to be kept as-is)
+        for key, value in fixes_str.items():
+            for i in get_groups_indices(self.groups, key):
+                fixed_strings[i] = value
+
+        # build filename
+        segments = self.segments.copy()
         for i, fixed_string in enumerate(fixed_strings):
             if fixed_string is not None:
-                segments[2 * i + 1] = (
-                    fixed_string if isinstance(fixed_string, str) else fixed_string[0]
-                )
+                segments[2 * i + 1] = fixed_string
             else:
                 raise KeyError(f"Group '{self.groups[i]!s}' has no fixed value.")
 
-        filename = Path("".join(segments).replace("/", os.sep))
+        filename = Path("".join(segments))
         if not relative:
             filename = self.root / filename
         return filename

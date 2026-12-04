@@ -6,7 +6,7 @@ import datetime as dt
 import logging
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar, Literal, Self
 
 from .date_elements import DateElement
 from .format import Format, FormatAbstract
@@ -217,13 +217,10 @@ class Group:
         self.optional: bool = optional
         """Group is optional."""
 
-        self._fixed = False
-        self.fixed_value: Any | list[Any] | None = None
-        """Current fixed value(s). None if not fixed."""
-        self.fixed_string: str | list[str] | None = None
-        """String representation(s) of current fixed value(s). None if not fixed."""
-        self.fixed_regex: str | None = None
-        """Regex to match current fixed value(s). None if not fixed."""
+        self._fix: (
+            tuple[Literal["value", "regex", "list_value", "list_regex"], Any] | None
+        ) = None
+        """Fixed value. Can be any fixable value, None, or a sequence."""
 
         self.prefix: str = prefix if prefix is not None else ""
         """Group prefix. Added to fixes and regex."""
@@ -259,7 +256,7 @@ class Group:
     @property
     def fixed(self) -> bool:
         """True if the group has fixed value(s)."""
-        return self._fixed
+        return self._fix is not None
 
     def format(self, value: Any) -> str:
         """Return formatted string from value.
@@ -303,66 +300,23 @@ class Group:
             string = string.removesuffix(self.suffix)
         return string
 
-    def get_single_fix_result(
-        self, fix: Any, *, regex: bool = False
-    ) -> tuple[Any, str, str]:
-        """Return the fixed value, fixed string, and regex for a single fix.
+    def prepare_fix(self, fix: Any | None) -> Any | None:
+        """Prepare fix value.
 
-        Parameters
-        ----------
-        fix:
-            String or value to fix:
-        TODO: doc
-
-        Returns
-        -------
-        fixed_value: Any
-            The fixed value. If the input fix is a date, the appropriate element is
-            isolated.
-        fixed_string: str
-            The formatted fix, to use in filename creation.
-        fixed_regex: str
-            The resulting regex, to use in creating the Finder regex.
+        This method allows to check and change the fix value. If not overwritten in
+        subclass does nothing.
         """
-        if regex:
-            if not isinstance(fix, str):
-                raise TypeError(
-                    "Fix value must be a string when using regex=True, "
-                    f"received {type(fix)}."
-                )
-            return fix, fix, fix
+        return fix
 
-        if fix is None:
-            if not self.optional:
-                raise TypeError("Can only fix with None for optional groups.")
-            return None, "", ""
-
-        fix, fixed_string = self._get_single_fix_result(fix)
-        return fix, self.add_presuffix(fixed_string), re.escape(fixed_string)
-
-    def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
-        raise NotImplementedError
-
-    def get_fix_result(
-        self, fix: Any | Sequence[Any], *, regex: bool = False
-    ) -> tuple[Any, str, str] | tuple[list[Any], list[str], str]:
-        """Return the fixed value, fixed string, and regex for one or more fix.
+    def fix(self, fix: Any | Sequence[Any], *, regex: bool = False) -> None:
+        """Fix the group regex to a specific value.
 
         Parameters
         ----------
         fix:
-            String or value to fix, or a sequence thereof.
-
-        Returns
-        -------
-        fixed_value:
-            The fixed value(s). If the input fix is a date, this contains only the
-            appropriate element.
-        fixed_string:
-            The formatted fix(es), to use in filename creation.
-        fixed_regex:
-            The regex, to use in creating the Finder regex. If there are multiple fix
-            values, the regex is an OR pattern (without parentheses).
+            A value or list of value.
+        regex:
+            If True, the fix is a regular expression to use as-is.
         """
         is_solo = isinstance(fix, str) or not isinstance(fix, Sequence)
         if is_solo:
@@ -371,35 +325,26 @@ class Group:
         if len(fix) == 0:
             raise ValueError("A list of fixes must contain at least one element.")
 
-        results = [self.get_single_fix_result(f, regex=regex) for f in fix]
-        values, strings, regexes = [list(i) for i in zip(*results, strict=True)]
+        results: list[Any | None] = []
+        for value in fix:
+            if value is None and not self.optional:
+                raise TypeError("Can only fix with None for optional groups.")
+            if regex:
+                if not isinstance(value, str):
+                    raise TypeError(
+                        "Fix value must be a string when using regex=True, "
+                        f"received {type(fix)}."
+                    )
+                results.append(value)
+            else:
+                results.append(self.prepare_fix(value))
 
-        if is_solo:
-            return values[0], strings[0], regexes[0]
-        return values, strings, "|".join(regexes)
-
-    def fix(self, fix: Any | Sequence[Any], *, regex: bool = False) -> None:
-        """Fix the group regex to a specific value.
-
-        Parameters
-        ----------
-        fix:
-            A string is directly used as a regular expression, otherwise the
-            value is formatted according to the group specifications.
-        """
-        values, strings, fixed_regex = self.get_fix_result(fix, regex=regex)
-
-        self._fixed = True
-        self.fixed_value = values
-        self.fixed_string = strings
-        self.fixed_regex = fixed_regex
+        kind = ("" if is_solo else "list_") + ("regex" if regex else "value")
+        self._fix = (kind, results[0] if is_solo else results)  # pyrefly: ignore[bad-assignment]
 
     def unfix(self) -> None:
         """Unfix value."""
-        self._fixed = False
-        self.fixed_value = None
-        self.fixed_string = None
-        self.fixed_regex = None
+        self._fix = None
 
     def get_regex(self) -> str:
         """Get group regex.
@@ -408,20 +353,43 @@ class Group:
         Insert the regex into a capturing group, and make it optional if
         the ``:opt`` was indicated
         """
-        if self.fixed_regex is not None:
-            rgx = self.fixed_regex
-        else:
-            rgx = self.regex
+        has_any_none = False
+        has_all_none = False
+        is_regex_fix = False
+        if self._fix is not None:
+            kind, values = self._fix
+            if not kind.startswith("list_"):
+                values = [values]
+            if kind.endswith("value"):
+                has_any_none = any(v is None for v in values)
+                has_all_none = all(v is None for v in values)
+                values = [re.escape(self.format(v)) for v in values if v is not None]
+            else:
+                is_regex_fix = True
 
-        if self.prefix or self.suffix:
-            rgx = self.add_presuffix(f"(?:{rgx})", escape=True)
+            if has_all_none:
+                # Fixed with None -> cut short, no prefix or suffix
+                return "()"
+
+            regex = "|".join(values)
+        else:
+            regex = self.regex
+
+        if not is_regex_fix and (self.prefix or self.suffix):
+            # we always add a non-matching group, not always necessary but this is user
+            # supplied, no way of knowing when to simplify
+            regex = self.add_presuffix(f"(?:{regex})", escape=True)
 
         # Make it matching
-        rgx = f"({rgx})"
-        if self.optional and not self.fixed:
-            rgx = f"{rgx}?"
+        regex = f"({regex})"
 
-        return rgx
+        if self.optional and (
+            not self.fixed
+            or (self.fixed and (not is_regex_fix and has_any_none and not has_all_none))
+        ):
+            regex = f"{regex}?"
+
+        return regex
 
 
 class FormatGroup(Group):
@@ -474,18 +442,15 @@ class FormatGroup(Group):
     def format(self, value: Any) -> str:
         """Return formatted string from value.
 
-        Does not add prefix or suffix.
+        Does not add prefix or suffix. Will raise for datetime objects, otherwise they
+        may silently fail the format.
         """
+        if isinstance(value, dt.date | dt.datetime):
+            raise TypeError(f"Cannot fix format group with a {type(value)}.")
         return self.format_obj.format(value)
 
     def _parse(self, string: str) -> Any:
         return self.format_obj.parse(string)
-
-    def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
-        # raise against datetime because they silently fail otherwise
-        if isinstance(fix, dt.date | dt.datetime):
-            raise TypeError(f"Cannot fix format group with a {type(fix)}.")
-        return fix, self.format_obj.format(fix)
 
 
 class DateGroup(FormatGroup):
@@ -572,12 +537,22 @@ class DateGroup(FormatGroup):
             definition=specs.definition,
         )
 
-    def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
+    def prepare_fix(self, fix: Any) -> Any:
+        """Prepare fix value. Extract element from datetime objects."""
         if isinstance(fix, dt.date | dt.datetime):
-            fixed_value = self.date_element.datetime_to_value(fix)
-            return fixed_value, self.format_obj.format(fixed_value)
+            return self.date_element.datetime_to_value(fix)
 
-        return super()._get_single_fix_result(fix)
+        return super().prepare_fix(fix)
+
+    def format(self, value: Any) -> str:
+        """Return formatted string from value.
+
+        Does not add prefix or suffix. Will extract element from datetime object.
+        """
+        if isinstance(value, dt.date | dt.datetime):
+            value = self.date_element.datetime_to_value(value)
+
+        return super().format(value)
 
 
 class BoolGroup(Group):
@@ -650,12 +625,13 @@ class BoolGroup(Group):
             definition=specs.definition,
         )
 
-    def _get_single_fix_result(self, fix: Any) -> tuple[Any, str]:
-        if isinstance(fix, bool):
-            return fix, self.options[fix]
-        raise TypeError(
-            f"Bool groups can only be fixed with bool value (received {type(fix)})."
-        )
+    def prepare_fix(self, fix: Any | None) -> bool | None:
+        """Prepare fix value. Check value is bool."""
+        if fix is not None and not isinstance(fix, bool):
+            raise TypeError(
+                f"Bool groups can only be fixed with bool value (received {type(fix)})."
+            )
+        return fix
 
     def format(self, value: bool) -> str:  # noqa: FBT001
         """Return formatted string from value.
@@ -740,14 +716,17 @@ class EnumGroup(Group):
             )
         return value
 
-    def _get_single_fix_result(self, fix: str) -> tuple[Any, str]:
+    def prepare_fix(self, fix: Any | None) -> str | None:
+        """Prepare fix value. Check value is a string in the enumeration."""
+        if fix is None:
+            return fix
         if not isinstance(fix, str):
             raise TypeError(
                 f"Fix value must be a str for enum groups (received {type(fix)})"
             )
         if fix not in self.enum:
             raise KeyError(f"Fix value '{fix}' is not in enumeration {self.enum}")
-        return fix, fix
+        return fix
 
 
 def get_groups_indices(groups: list[Group], key: GroupKey) -> list[int]:

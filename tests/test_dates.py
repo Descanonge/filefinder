@@ -274,7 +274,7 @@ class TestDateParser:
         date = date.replace(tzinfo=dt.timezone(tzdelta))
 
         matches = [
-            GroupMatch(Group.from_string(name), datetime_to_str(date, name), 0, 0)
+            GroupMatch(Group.from_string(name), datetime_to_str(date, name))
             for name in "YmdHMSfz"
         ]
         assert DateParser(matches).parse() == date
@@ -287,12 +287,12 @@ class TestDateParser:
     def test_parse_weekdaynumber(
         self, date: dt.date, weekday_elt: str, weeknum_elt: str
     ) -> None:
-        gm_year = GroupMatch(Group.from_string("Y"), datetime_to_str(date, "Y"), 0, 0)
+        gm_year = GroupMatch(Group.from_string("Y"), datetime_to_str(date, "Y"))
         gm_weekday = GroupMatch(
-            Group.from_string(weekday_elt), datetime_to_str(date, weekday_elt), 0, 0
+            Group.from_string(weekday_elt), datetime_to_str(date, weekday_elt)
         )
         gm_weeknum = GroupMatch(
-            Group.from_string(weeknum_elt), datetime_to_str(date, weeknum_elt), 0, 0
+            Group.from_string(weeknum_elt), datetime_to_str(date, weeknum_elt)
         )
 
         # Full
@@ -320,8 +320,8 @@ class TestDateParser:
         # Missing one - other match is used
         matches = [
             gm_year,
-            GroupMatch(Group.from_string(weeknum_elt), "42", 0, 0),  # should be ignored
-            GroupMatch(Group.from_string("j"), datetime_to_str(date, "j"), 0, 0),
+            GroupMatch(Group.from_string(weeknum_elt), "42"),  # should be ignored
+            GroupMatch(Group.from_string("j"), datetime_to_str(date, "j")),
         ]
         parser = DateParser(matches)
         assert parser.parse().date() == date
@@ -329,8 +329,8 @@ class TestDateParser:
     @given(hour=st.integers(0, 23))
     def test_parse_hour12(self, hour: int) -> None:
         date = dt.datetime(1970, 1, 1, hour, 0, 0)
-        gm_hour = GroupMatch(Group.from_string("I"), datetime_to_str(date, "I"), 0, 0)
-        gm_ampm = GroupMatch(Group.from_string("p"), datetime_to_str(date, "p"), 0, 0)
+        gm_hour = GroupMatch(Group.from_string("I"), datetime_to_str(date, "I"))
+        gm_ampm = GroupMatch(Group.from_string("p"), datetime_to_str(date, "p"))
 
         # Full
         assert DateParser([gm_hour, gm_ampm]).parse() == date
@@ -350,8 +350,8 @@ class TestDateParser:
 
         # Missing one - other match is used
         matches = [
-            GroupMatch(Group.from_string("I"), "05", 0, 0),  # should be ignored
-            GroupMatch(Group.from_string("H"), datetime_to_str(date, "H"), 0, 0),
+            GroupMatch(Group.from_string("I"), "05"),  # should be ignored
+            GroupMatch(Group.from_string("H"), datetime_to_str(date, "H")),
         ]
         parser = DateParser(matches)
         assert parser.parse() == date
@@ -427,9 +427,7 @@ class TestDateParser:
             date_ref = date_ref.replace(tzinfo=dt.timezone(tzdelta))
 
         matches = [
-            GroupMatch(
-                Group.from_string(element), datetime_to_str(date_ref, element), 0, 0
-            )
+            GroupMatch(Group.from_string(element), datetime_to_str(date_ref, element))
             for element in elements
         ]
 
@@ -439,8 +437,8 @@ class TestDateParser:
 
     def test_not_date_group(self) -> None:
         matches = [
-            GroupMatch(Group.from_string("Y"), "2000", 0, 0),
-            GroupMatch(Group.from_string("not_a_date_group:fmt=d"), "5", 0, 0),
+            GroupMatch(Group.from_string("Y"), "2000"),
+            GroupMatch(Group.from_string("not_a_date_group:fmt=d"), "5"),
         ]
         with pytest.raises(
             ValueError, match=r"'not_a_date_group' is not a date group."
@@ -451,9 +449,9 @@ class TestDateParser:
         """Different groups for the same element have different values."""
 
         matches = [
-            GroupMatch(Group.from_string("Y"), "2000", 0, 0),
-            GroupMatch(Group.from_string("m"), "05", 0, 0),
-            GroupMatch(Group.from_string("Y"), "2010", 0, 0),
+            GroupMatch(Group.from_string("Y"), "2000"),
+            GroupMatch(Group.from_string("m"), "05"),
+            GroupMatch(Group.from_string("Y"), "2010"),
         ]
         with pytest.raises(ValueError):
             DateParser(matches).parse()

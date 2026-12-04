@@ -11,13 +11,7 @@ from hypothesis import example
 from filefinder.dates import DateElement
 from filefinder.group import Group, GroupSpecs
 
-from . import (
-    MAX_CODEPOINT,
-    MAX_TEXT_SIZE,
-    Drawer,
-    build_exclude,
-    form,
-)
+from . import Drawer, form, text
 from .format_generation import FormatSpecs, StFormat
 
 
@@ -80,7 +74,8 @@ class GroupSpecsDrawn:
             assert self.fmt_struct is not None
             rgx = self.fmt_struct.get_regex(capture=False)
         else:
-            raise ValueError("Cannot create regex from specs.")
+            # group definiton was empty
+            rgx = ".*?"
 
         if matching:
             rgx = re.escape(self.pre) + rgx + re.escape(self.post)
@@ -109,53 +104,19 @@ class GroupSpecsDrawn:
 
         return out
 
-    def get_value_strategy(
-        self, *, for_pattern: bool = False, for_filename: bool = False
-    ) -> st.SearchStrategy:
+    def get_value_strategy(self) -> st.SearchStrategy:
         """Return strategy of appropriate values for this group."""
-        if "rgx" in self:
-            exclude = build_exclude(for_pattern=for_pattern, for_filename=for_filename)
-            alphabet = st.characters(
-                max_codepoint=MAX_CODEPOINT,
-                exclude_categories=["C"],
-                exclude_characters=exclude,
-            )
-            strat = st.from_regex(self.rgx, fullmatch=True, alphabet=alphabet)
-            strat = strat.filter(lambda s: len(s) < MAX_TEXT_SIZE)
-            strat = strat.map(lambda s: s.strip())
-            strat = strat.filter(lambda s: re.fullmatch(self.rgx, s))
-            return strat
-
         if "bool" in self:
             return st.booleans()
         if "enum" in self:
             return st.sampled_from(list(self.enum_elts))
         if "fmt" in self and self.fmt_struct is not None:
-            return self.fmt_struct.get_value_strategy(
-                for_pattern=for_pattern, for_filename=for_filename
-            )
+            return self.fmt_struct.get_value_strategy()
+        # Default is s format
+        return FormatSpecs(kind="s").get_value_strategy()
         raise RuntimeError(
-            "Group definition should contain at least rgx, bool, or fmt."
+            "Group definition should contain at least bool, enum, or fmt."
         )
-
-    def get_value_str(self, value: Any) -> str:
-        """Format value into string.
-
-        Take rgx, bool and fmt specs into account.
-        """
-        if "rgx" in self:
-            s = value
-        elif "bool" in self:
-            s = self.bool_elts[not value]
-        elif "enum" in self:
-            assert isinstance(value, str)
-            s = value
-        elif "fmt" in self:
-            s = form(self.fmt, value)
-        else:
-            raise KeyError()
-
-        return self.pre + s + self.post
 
 
 @dataclass
@@ -164,22 +125,12 @@ class GroupValue(GroupSpecsDrawn):
 
     value: Any = None
 
-    @property
-    def value_str(self) -> str:
-        """Formatted value."""
-        return self.get_value_str(self.value)
-
 
 @dataclass
 class GroupValues(GroupSpecsDrawn):
     """Store group specs and multiple accompanying values."""
 
     values: list[Any] = field(default_factory=list)
-
-    @property
-    def values_str(self) -> list[str]:
-        """Formatted values."""
-        return [self.get_value_str(v) for v in self.values]
 
 
 G = TypeVar("G", bound=GroupSpecsDrawn)
@@ -191,31 +142,20 @@ class StGroup:
     @classmethod
     def name(cls) -> st.SearchStrategy[str]:
         """Strategy for group name."""
-        strat = st.text(
-            alphabet=st.characters(
-                exclude_categories=["C"],
-                exclude_characters=["(", ")", ":"],
-                max_codepoint=MAX_CODEPOINT,
-            ),
-            min_size=1,
-            max_size=MAX_TEXT_SIZE,
-        )
+        strat = text(exclude_characters=":()", min_size=1)
         strat = strat.filter(lambda s: s not in DateElement.registered())
         strat = strat.filter(lambda s: s != "date")
         strat = strat.filter(lambda s: "__" not in s)
         return strat
 
     @classmethod
-    def rgx(cls, *, for_filename: bool = False) -> st.SearchStrategy[str]:
+    def rgx(cls) -> st.SearchStrategy[str]:
         r"""Choose a valid regex.
 
         Some special characters are excluded:
 
         * ^, $, \A and \Z (start and end of string)
         * parenthesis to avoid unbalanced group definition
-        * percent to avoid regex replacement (this is tested separately)
-        * forward slash
-        * double backslash for windows compatibility
         """
 
         def is_valid(rgx: str) -> bool:
@@ -225,55 +165,24 @@ class StGroup:
                 return False
             return True
 
-        exclude = build_exclude(
-            set(r"()%^$\A\Z"), for_pattern=True, for_filename=for_filename
-        )
-        strat = (
-            st.text(
-                alphabet=st.characters(
-                    max_codepoint=MAX_CODEPOINT,
-                    exclude_categories=["C"],
-                    exclude_characters=exclude,
-                ),
-                min_size=1,
-                max_size=MAX_TEXT_SIZE,
-            )
-            .filter(lambda rgx: r"\\" not in rgx)
-            .filter(is_valid)
-        )
+        strat = text(exclude_characters=r"()^$\A\Z", min_size=1).filter(is_valid)
         return strat
 
     @classmethod
-    def fmt(
-        cls, kind: str = "sdfeE", *, for_filename: bool = False
-    ) -> st.SearchStrategy[FormatSpecs]:
+    def fmt(cls, kind: str = "sdfeE") -> st.SearchStrategy[FormatSpecs]:
         """Choose a valid format."""
-        return StFormat.format(kind=kind, for_pattern=True, for_filename=for_filename)
+        return StFormat.format(kind=kind, for_pattern=True)
 
     @classmethod
-    def text(
-        cls, *, for_filename: bool = False, **kwargs: Any
-    ) -> st.SearchStrategy[str]:
-        """Text for :bool, :pre and :post."""
-        exclude = build_exclude(set(":/"), for_pattern=True, for_filename=for_filename)
-        alphabet = st.characters(
-            exclude_characters=exclude,
-            exclude_categories=["C"],
-            max_codepoint=MAX_CODEPOINT,
+    def bool_elts(cls) -> st.SearchStrategy[tuple[str, str]]:
+        """Choose two different strings. The first one is not empty."""
+        strat_a = text(exclude_characters=":()", min_size=1)
+        strat_b = text(exclude_characters=":()", min_size=0)
+
+        # In bool=a:b, if :b could be interpreted as another spec
+        strat_b = strat_b.filter(
+            lambda s: s not in GroupSpecs.KEYVALS + GroupSpecs.FLAGS
         )
-        reserved_kw = ["fmt", "bool", "rgx", "opt", "enum"]
-
-        strat = st.text(alphabet=alphabet, max_size=MAX_TEXT_SIZE, **kwargs)
-        strat = strat.filter(lambda s: s not in reserved_kw)
-        return strat
-
-    @classmethod
-    def bool_elts(
-        cls, *, for_filename: bool = False
-    ) -> st.SearchStrategy[tuple[str, str]]:
-        """Choose two valid strings. The first one is not empty."""
-        strat_a = cls.text(for_filename=for_filename, min_size=1)
-        strat_b = cls.text(for_filename=for_filename, min_size=0)
 
         @st.composite
         def strat(draw: Drawer) -> tuple[str, str]:
@@ -284,17 +193,30 @@ class StGroup:
         return strat()
 
     @classmethod
-    def enum_elts(cls, *, for_filename: bool = False) -> st.SearchStrategy[list[str]]:
+    def filter_contain_spec(
+        cls, strat: st.SearchStrategy[str]
+    ) -> st.SearchStrategy[str]:
+        """Filter strategy to avoid text containing specs.
+
+        Since we are not excluding character :, it can generate text that could be
+        interpreted as another spec (:bool, :opt, ...). This filters possibility.
+        """
+        return strat.filter(
+            lambda s: all(
+                f":{spec}" not in s for spec in GroupSpecs.KEYVALS + GroupSpecs.FLAGS
+            )
+        )
+
+    @classmethod
+    def enum_elts(cls) -> st.SearchStrategy[list[str]]:
         """Choose valid strings."""
-        return st.lists(cls.text(for_filename=for_filename, min_size=1), min_size=1)
+        strat = text(exclude_characters="()|", min_size=1)
+        strat = cls.filter_contain_spec(strat)
+        return st.lists(strat, min_size=1)
 
     @classmethod
-    def pre_post(cls, *, for_filename: bool = False) -> st.SearchStrategy[str]:
-        return cls.text(for_filename=for_filename, min_size=1)
-
-    @classmethod
-    def opt(cls) -> st.SearchStrategy[bool]:
-        return st.just(value=True)
+    def pre_post(cls) -> st.SearchStrategy[str]:
+        return cls.filter_contain_spec(text(exclude_characters="()", min_size=1))
 
     @classmethod
     def _group(
@@ -302,98 +224,59 @@ class StGroup:
         group_type: type[G],
         *,
         name: str | None = None,
-        ignore: Sequence[str] | None = None,
+        include: Sequence[str] | None = None,
+        exclude: Sequence[str] | None = None,
         fmt_kind: str = "sdfeE",
-        parsable: bool = False,
-        for_filename: bool = False,
     ) -> st.SearchStrategy[G]:
-        if ignore is None:
-            ignore = []
-        specs = {"fmt", "rgx", "bool", "enum"} - set(ignore)
-        if not specs:
-            raise ValueError("Not all fmt, rgx, bool and enum can be ignored.")
+        if exclude is None:
+            exclude = []
+        if include is None:
+            include = []
+        if set(exclude) & set(include):
+            raise ValueError("A specs cannot be in both include and ignore.")
 
-        flags = {"opt", "pre", "post"} - set(ignore)
-
-        if parsable:
-            fmt_kind = fmt_kind.replace("s", "")
+        specs_exclusive = {"fmt", "bool", "enum"} - set(exclude)
+        specs_opt = {"rgx", "pre", "post", "opt"} - set(exclude)
 
         @st.composite
         def strat(draw: Drawer, fmt_kind: str) -> G:
             # select the specs to use
-            spec_strat = st.lists(
-                st.sampled_from(list(specs)),
-                unique=True,
-                min_size=1,
-                max_size=len(specs),
+            chosen_opt = draw(st.sets(st.sampled_from(list(specs_opt))))
+            chosen_exclusive = draw(
+                st.sets(st.sampled_from(list(specs_exclusive)), max_size=1)
             )
-
-            chosen = draw(spec_strat)
-
-            if parsable and "rgx" in chosen and {"fmt", "bool", "enum"} & set(chosen):
-                # There is no guarantee that the rgx is compatible with values
-                # chosen and formatted by bool or fmt.
-                chosen.remove("rgx")
-
-            if flags:
-                chosen += draw(
-                    st.lists(
-                        st.sampled_from(list(flags)),
-                        unique=True,
-                        min_size=0,
-                        max_size=len(flags),
-                    )
-                )
+            chosen = chosen_opt | chosen_exclusive | set(include)
+            # Randomize order
+            chosen_ordered = draw(st.permutations(list(chosen)))
 
             args: dict[str, Any] = {}
             args["name"] = name if name is not None else draw(cls.name())
 
-            conflicts = {"fmt", "bool", "enum"} & set(chosen)
-            if conflicts:
-                for x in ("fmt", "bool", "enum"):
-                    if len(conflicts) <= 1:
-                        break
-                    if x in conflicts:
-                        conflicts.remove(x)
-                        chosen.remove(x)
-
-            # Randomize order
-            chosen_ordered = draw(st.permutations(chosen))
-            to_draw = list(chosen_ordered)
-            # We need to draw some by hand
             if "fmt" in chosen:
-                args["fmt_struct"] = draw(
-                    cls.fmt(kind=fmt_kind, for_filename=for_filename)
-                )
+                args["fmt_struct"] = draw(cls.fmt(kind=fmt_kind))
                 args["fmt"] = args["fmt_struct"].format_string
-                to_draw.remove("fmt")
 
             if "bool" in chosen:
-                args["bool_elts"] = draw(cls.bool_elts(for_filename=for_filename))
+                args["bool_elts"] = draw(cls.bool_elts())
                 if args["bool_elts"][1]:
                     args["bool_elts_sep"] = ":"
                 else:
                     args["bool_elts_sep"] = draw(st.sampled_from(["", ":"]))
-                to_draw.remove("bool")
 
             if "enum" in chosen:
-                args["enum_elts"] = draw(cls.enum_elts(for_filename=for_filename))
-                to_draw.remove("enum")
+                args["enum_elts"] = draw(cls.enum_elts())
 
             if "rgx" in chosen:
-                args["rgx"] = draw(cls.rgx(for_filename=for_filename))
-                to_draw.remove("rgx")
+                args["rgx"] = draw(cls.rgx())
 
             if "pre" in chosen:
-                args["pre"] = draw(cls.pre_post(for_filename=for_filename))
-                to_draw.remove("pre")
+                args["pre"] = draw(cls.pre_post())
 
             if "post" in chosen:
-                args["post"] = draw(cls.pre_post(for_filename=for_filename))
-                to_draw.remove("post")
+                args["post"] = draw(cls.pre_post())
 
-            for spec in to_draw:
-                args[spec] = draw(getattr(cls, spec)())
+            if "opt" in chosen:
+                args["opt"] = True
 
             return group_type(**args, ordered_specs=chosen_ordered)
 
@@ -420,16 +303,11 @@ class StGroup:
         return cls._group(GroupSpecsDrawn, **kwargs)
 
     @classmethod
-    def group_value(
-        cls,
-        *,
-        for_filename: bool = False,
-        **kwargs: Any,
-    ) -> st.SearchStrategy[GroupValue]:
+    def group_value(cls, **kwargs: Any) -> st.SearchStrategy[GroupValue]:
         @st.composite
         def strat(draw: Drawer) -> GroupValue:
-            specs = draw(cls._group(GroupValue, for_filename=for_filename, **kwargs))
-            value = draw(specs.get_value_strategy(for_filename=for_filename))
+            specs = draw(cls._group(GroupValue, **kwargs))
+            value = draw(specs.get_value_strategy())
             specs.value = value
             return specs
 
@@ -437,15 +315,16 @@ class StGroup:
 
     @classmethod
     def group_values(
-        cls, *, for_filename: bool = False, **kwargs: Any
+        cls, min_n_value: int = 1, max_n_value: int | None = None, **kwargs: Any
     ) -> st.SearchStrategy[GroupValues]:
         @st.composite
         def strat(draw: Drawer) -> GroupValues:
-            specs = draw(cls._group(GroupValues, for_filename=for_filename, **kwargs))
+            specs = draw(cls._group(GroupValues, **kwargs))
             values = draw(
                 st.lists(
-                    specs.get_value_strategy(for_filename=for_filename),
-                    min_size=1,
+                    specs.get_value_strategy(),
+                    min_size=min_n_value,
+                    max_size=max_n_value,
                     unique=True,
                 )
             )
@@ -554,7 +433,7 @@ examples.add(
 )
 
 examples.add(
-    "enum_two:enum=enuma:enumb",
+    "enum_two:enum=enuma|enumb",
     GroupSpecsDrawn(
         "enum_two",
         enum_elts=["enuma", "enumb"],
@@ -564,7 +443,7 @@ examples.add(
 )
 
 examples.add(
-    "enum_three:enum=0:1.5:2",
+    "enum_three:enum=0|1.5|2",
     GroupSpecsDrawn(
         "enum_three",
         enum_elts=["0", "1.5", "2"],
@@ -611,7 +490,7 @@ examples.add(
 )
 
 examples.add(
-    "prefix_enum:enum=a:b:c:pre=_",
+    "prefix_enum:enum=a|b|c:pre=_",
     GroupSpecsDrawn(
         "prefix_enum",
         enum_elts=["a", "b", "c"],
@@ -680,40 +559,3 @@ examples.add(
     ),
     regex=".*",
 )
-
-
-@st.composite
-def st_time_segments(draw: Drawer) -> list[str]:
-    """Generate pattern segments with date elements."""
-    names = draw(
-        st.lists(
-            st.sampled_from(DateElement.registered()),
-            min_size=1,
-            max_size=len(DateElement.registered()),
-        )
-    )
-
-    text = st.text(
-        alphabet=st.characters(
-            max_codepoint=MAX_CODEPOINT,
-            exclude_categories=["C"],
-            exclude_characters=set("%()\\"),
-        ),
-        min_size=0,
-        max_size=MAX_TEXT_SIZE,
-    )
-
-    segments = ["" for _ in range(2 * len(names) + 1)]
-    segments[1::2] = names
-    for i in range(len(names) + 1):
-        segments[2 * i] = draw(text)
-
-    for n_seg, seg in enumerate(segments[1::2]):
-        # force non-alphabetic char after or before written month name
-        i = n_seg * 2 + 1
-        if seg == "B":
-            for j in [i - 1, i + 1]:
-                if segments[j].isalpha() or not segments[j]:
-                    segments[j] = "_"
-
-    return segments

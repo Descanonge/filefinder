@@ -10,14 +10,6 @@ from filefinder.group import Group
 MAX_CODEPOINT = 1024
 MAX_TEXT_SIZE = 32
 
-if sys.platform in ["win32", "cygwin"]:
-    FORBIDDEN_CHAR = set('<>:;"\\|?.*')
-elif sys.platform == "darwin":
-    FORBIDDEN_CHAR = set(":;")
-else:
-    FORBIDDEN_CHAR = set()
-
-
 T = TypeVar("T")
 
 
@@ -25,52 +17,35 @@ class Drawer(Protocol):
     def __call__(self, strat: st.SearchStrategy[T], /) -> T: ...
 
 
+def text(
+    exclude_characters: Iterable[str] | None = None,
+    exclude_categories: Iterable[str] = ("Cc",),
+    min_size: int = 0,
+    max_size: int = MAX_TEXT_SIZE,
+) -> st.SearchStrategy[str]:
+    if exclude_characters is None:
+        exclude_characters = []
+
+    alphabet = st.characters(
+        exclude_characters=list(exclude_characters),
+        exclude_categories=list(exclude_categories),  # pyrefly: ignore[bad-argument-type]
+        max_codepoint=MAX_CODEPOINT,
+    )
+    return st.text(alphabet=alphabet, min_size=min_size, max_size=max_size)
+
+
 def assert_fixed(
-    group: Group,
-    value: Any | None = None,
-    string: str | list[str] | None = None,
-    regex: str | None = None,
+    group: Group, expected_value: Any, expected_kind: str | None = None
 ) -> None:
-    assert group.fixed
-    assert group.fixed_value == value  # check even if None for optional groups
-    if string is not None:
-        assert group.fixed_string == string
-    if regex is not None:
-        assert group.fixed_regex == regex
+    assert group._fix is not None
+    kind, value = group._fix
+    assert value == expected_value
+    if expected_kind is not None:
+        assert kind == expected_kind
 
 
 def assert_unfixed(group: Group) -> None:
-    assert group.fixed_value is None
-    assert group.fixed_string is None
-    assert group.fixed_regex is None
-
-
-def build_exclude(
-    exclude: set[str] | None = None,
-    *,
-    for_pattern: bool = False,
-    for_filename: bool = False,
-) -> set[str]:
-    """Build a set of characters to exclude.
-
-    Parameters
-    ----------
-    exclude
-        Base set of characters to exclude. Default (None) is empty.
-    for_pattern
-        If True, exclude group-related characters `%()`.
-    for_filename
-        If True, exclude characters forbidden in filenames on current platform. Also
-        exclude the filefinder default folder separator '/', whatever the platform.
-    """
-    if exclude is None:
-        exclude = set()
-    if for_pattern:
-        exclude |= set("%()")
-    if for_filename:
-        exclude |= FORBIDDEN_CHAR
-        exclude.add("/")
-    return exclude
+    assert group._fix is None
 
 
 def form(fmt: str, value: Any) -> str:

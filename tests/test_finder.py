@@ -35,10 +35,10 @@ pattern_general = PatternExample(
     pattern=os.sep.join(  # noqa: PTH118
         [
             "A_%(fmt_int:fmt=02d)_%(fmt_str:fmt=s)_%(custom_rgx:rgx=.*)",
-            "%(bool:bool=true.:false.)%(optional:fmt=.1f:pre=&:opt).txt",
+            "%(bool:bool=true.:false.)%(enum:enum=a|b+|c)%(optional:fmt=.1f:pre=&:opt).txt",
         ]
     ),
-    names=["fmt_int", "fmt_str", "custom_rgx", "bool", "optional"],
+    names=["fmt_int", "fmt_str", "custom_rgx", "bool", "enum", "optional"],
 )
 pattern_double = PatternExample(
     pattern="A-%(fmt_int:fmt=02d)_B-%(fmt_int:fmt=02d)_C-%(other:bool=a:b).txt",
@@ -58,67 +58,6 @@ pattern_datetime = PatternExample(
 pattern_examples = [pattern_general, pattern_double, pattern_dates, pattern_datetime]
 
 
-class TestGetGroupIndices:
-    @pytest.mark.parametrize("pattern", pattern_examples)
-    def test_int(self, pattern: PatternExample) -> None:
-        finder = Finder(pattern.pattern)
-        groups = finder.groups
-
-        for i in range(len(groups)):
-            assert get_groups_indices(groups, i) == [i]
-
-        with pytest.raises(IndexError):
-            get_groups_indices(groups, len(groups))
-
-    def test_str(self) -> None:
-        finder = Finder(pattern_general.pattern)
-        groups = finder.groups
-        assert get_groups_indices(groups, "fmt_int") == [0]
-        assert get_groups_indices(groups, "fmt_str") == [1]
-        assert get_groups_indices(groups, "custom_rgx") == [2]
-        assert get_groups_indices(groups, "bool") == [3]
-        assert get_groups_indices(groups, "optional") == [4]
-
-        finder = Finder(pattern_double.pattern)
-        groups = finder.groups
-        assert get_groups_indices(groups, "fmt_int") == [0, 1]
-        assert get_groups_indices(groups, "other") == [2]
-
-        finder = Finder(pattern_dates.pattern)
-        groups = finder.groups
-        assert get_groups_indices(groups, "Y") == [0, 1]
-        assert get_groups_indices(groups, "m") == [2]
-        assert get_groups_indices(groups, "d") == [3]
-        assert get_groups_indices(groups, "j") == [4]
-        assert get_groups_indices(groups, "date2__Y") == [5]
-        assert get_groups_indices(groups, "date2__m") == [6]
-        assert get_groups_indices(groups, "date2__d") == [7]
-        assert get_groups_indices(groups, "date2__j") == [8]
-
-    def test_dates(self) -> None:
-        finder = Finder(pattern_general.pattern)
-        groups = finder.groups
-        with pytest.raises(IndexError):
-            assert get_groups_indices(groups, "date")
-
-        finder = Finder(pattern_dates.pattern)
-        groups = finder.groups
-        assert get_groups_indices(groups, "date") == [0, 1, 2, 3, 4]
-        assert get_groups_indices(groups, "date2") == [5, 6, 7, 8]
-
-        finder = Finder(pattern_datetime.pattern)
-        groups = finder.groups
-        assert get_groups_indices(groups, "date") == [0, 1, 2, 3]
-        assert get_groups_indices(groups, "date2") == [4, 5]
-
-        finder = Finder("%(start__Y)%(start__j)_%(end__Y)%(end__j)")
-        groups = finder.groups
-        assert get_groups_indices(groups, "start") == [0, 1]
-        assert get_groups_indices(groups, "end") == [2, 3]
-        with pytest.raises(IndexError):
-            assert get_groups_indices(groups, "date")
-
-
 class TestCreation:
     @pytest.mark.parametrize("pattern", pattern_examples)
     def test_group_names(self, pattern: PatternExample) -> None:
@@ -129,10 +68,10 @@ class TestCreation:
         for grp, name in zip(f.groups, pattern.names, strict=True):
             assert grp.name == name
 
-        # fix even groups
+        # Only fixed: select even groups
         fixed = set()
         for name in pattern.names[::2]:
-            f.fix({name: "a"})
+            f.fix({name: "a"}, regex=True)
             fixed.add(name)
         assert f.get_group_names(fixed=True) == fixed
 
@@ -161,7 +100,8 @@ class TestCreation:
             ("fmt_str:fmt=s", 21, 36),
             ("custom_rgx:rgx=.*", 38, 57),
             ("bool:bool=true.:false.", 59, 83),
-            ("optional:fmt=.1f:pre=&:opt", 84, 112),
+            ("enum:enum=a|b+|c", 84, 102),
+            ("optional:fmt=.1f:pre=&:opt", 103, 131),
         ]
 
         with pytest.raises(ValueError):
@@ -263,7 +203,7 @@ class TestCreation:
         assert f.get_regex() == re.escape(os.sep).join(
             [
                 r"A_(-?0*\d+)_(.*?\ *)_(.*)",
-                r"(true\.|false\.)((?:\&-?\d+\.\d{1})?)\.txt",
+                r"(true\.|false\.)(a|b\+|c)(\&(?:-?\d+\.\d{1}))?\.txt",
             ]
         )
 
@@ -276,7 +216,7 @@ class TestCreation:
         f = Finder(pattern_general.pattern)
         assert f.get_regex_subdirs() == [
             r"A_(-?0*\d+)_(.*?\ *)_(.*)",
-            r"(true\.|false\.)((?:\&-?\d+\.\d{1})?)\.txt",
+            r"(true\.|false\.)(a|b\+|c)(\&(?:-?\d+\.\d{1}))?\.txt",
         ]
 
         f = Finder(pattern_dates.pattern)
@@ -296,7 +236,7 @@ class TestCreation:
         assert finder.get_regex_subdirs() == [
             r"A_.*",
             r"B_[012]_(-?0*\d+)_(.*?\ *)_(.*)",
-            r"(true\.|false\.)((?:\&-?\d+\.\d{1})?)\.txt",
+            r"(true\.|false\.)(\&(?:-?\d+\.\d{1}))?\.txt",
         ]
 
         filename = Path("A_anything", "B_1_05_sfmt_anything", "true..txt")
@@ -310,7 +250,7 @@ class AssertClear:
         self.clear = clear
 
     def __enter__(self) -> None:
-        filematch = self.finder.find_matches(Path("A_01_a_b", "true.&0.5.txt"))
+        filematch = self.finder.find_matches(Path("A_01_a_b", "true.b+&0.5.txt"))
         assert filematch is not None
         self.finder._matches = [filematch]
         self.finder.scanned = True
@@ -426,28 +366,28 @@ class TestClearCache:
 
 
 class TestFixing:
-    def test_fix(self) -> None:  # noqa: PLR0912
+    def test_fix_consecutive(self) -> None:  # noqa: PLR0912
         finder = Finder(pattern_general.pattern)
         groups = {g.name: g for g in finder.groups}
 
         # Fix a single group
         finder.fix(fmt_int=2)
-        assert_fixed(groups["fmt_int"], 2, "02", "02")
+        assert_fixed(groups["fmt_int"], 2, "value")
         for group in finder.groups:
             if group.name != "fmt_int":
                 assert_unfixed(group)
 
         # Fix another single group
         finder.fix(optional=0.5)
-        assert_fixed(groups["optional"], 0.5, "&0.5", r"\&0\.5")
+        assert_fixed(groups["optional"], 0.5, "value")
         for group in finder.groups:
             if group.name not in ["fmt_int", "optional"]:
                 assert_unfixed(group)
 
         # Fix two groups
         finder.fix(fmt_str="a.", bool=True)
-        assert_fixed(groups["fmt_str"], "a.", "a.", "a.")
-        assert_fixed(groups["bool"], True, "true.", r"true\.")
+        assert_fixed(groups["fmt_str"], "a.", "value")
+        assert_fixed(groups["bool"], True, "value")
         for group in finder.groups:
             if group.name not in ["fmt_int", "optional", "fmt_str", "bool"]:
                 assert_unfixed(group)
@@ -473,79 +413,41 @@ class TestFixing:
         for group in finder.groups:
             assert_unfixed(group)
 
-    def test_fix_escape(self) -> None:
-        """Test strings are correctly escaped (or not) when fixed.
-
-        Also test fixing of group with prefix.
-        """
-        finder = Finder(pattern_general.pattern)
-        groups = {grp.name: grp for grp in finder.groups}
-
-        # Format with a number
-        finder.fix(optional=0.5)
-        assert_fixed(groups["optional"], 0.5, "&0.5", r"\&0\.5")
-        finder.unfix()
-
-        # Format with a string (only prefix is escaped)
-        finder.fix(optional="not+escaped")
-        assert_fixed(
-            groups["optional"], "not+escaped", r"&not+escaped", r"\&not+escaped"
-        )
-
-        # Bool with a bool
-        finder.fix(bool=False)
-        assert_fixed(groups["bool"], False, "false.", r"false\.")
-
-        # Bool with a string
-        finder.fix(bool="not+escaped")
-        assert_fixed(groups["bool"], "not+escaped", "not+escaped", "not+escaped")
-
-        # Custom regex
-        finder.fix(custom_rgx="not+escaped")
-        assert_fixed(groups["custom_rgx"], "not+escaped", "not+escaped", "not+escaped")
-
     def test_fix_double(self) -> None:
         """Test correct fix when multiple groups have the same name."""
         finder = Finder(pattern_double.pattern)
 
         finder.fix(fmt_int=1)
-        assert_fixed(finder.groups[0], 1, "01", "01")
-        assert_fixed(finder.groups[1], 1, "01", "01")
+        assert_fixed(finder.groups[0], 1)
+        assert_fixed(finder.groups[1], 1)
 
         # Fix by index
         finder.fix({0: 2})
-        assert_fixed(finder.groups[0], 2, "02", "02")
-        assert_fixed(finder.groups[1], 1, "01", "01")
+        assert_fixed(finder.groups[0], 2)
+        assert_fixed(finder.groups[1], 1)
 
         # Unfix by index
         finder.unfix(1)
-        assert_fixed(finder.groups[0], 2, "02", "02")
+        assert_fixed(finder.groups[0], 2)
         assert_unfixed(finder.groups[1])
 
-    def test_fix_multiple(self) -> None:
+    def test_fix_list(self) -> None:
         """Test fixing list of values."""
         finder = Finder(pattern_general.pattern)
         groups = {grp.name: grp for grp in finder.groups}
 
         # Format int
         finder.fix(fmt_int=[0, 1, 2])
-        assert_fixed(groups["fmt_int"], [0, 1, 2], ["00", "01", "02"], "00|01|02")
+        assert_fixed(groups["fmt_int"], [0, 1, 2], "list_value")
 
         # Format float with prefix
         finder.fix(optional=[0.0, 0.5, 1.0])
-        assert_fixed(
-            groups["optional"],
-            [0.0, 0.5, 1.0],
-            ["&0.0", "&0.5", "&1.0"],
-            r"\&0\.0|\&0\.5|\&1\.0",
-        )
+        assert_fixed(groups["optional"], [0.0, 0.5, 1.0], "list_value")
 
         # Fix two groups
         finder.fix(fmt_str=["a.", "b."], bool=[True, False])
-        assert_fixed(groups["fmt_str"], ["a.", "b."], ["a.", "b."], "a.|b.")
-        assert_fixed(
-            groups["bool"], [True, False], ["true.", "false."], r"true\.|false\."
-        )
+        assert_fixed(groups["fmt_str"], ["a.", "b."])
+        assert_fixed(groups["bool"], [True, False])
 
     def test_fix_date(self) -> None:
         finder = Finder(pattern_dates.pattern)
@@ -553,23 +455,23 @@ class TestFixing:
         date = dt.datetime(2086, 3, 2)
 
         finder.fix(date=date)
-        assert_fixed(finder.groups[0], 2086, "2086", "2086")
-        assert_fixed(finder.groups[1], 2086, "2086", "2086")
-        assert_fixed(finder.groups[2], 3, "03", "03")
-        assert_fixed(finder.groups[3], 2, "02", "02")
-        assert_fixed(finder.groups[4], 61, "061", "061")
+        assert_fixed(finder.groups[0], 2086)
+        assert_fixed(finder.groups[1], 2086)
+        assert_fixed(finder.groups[2], 3)
+        assert_fixed(finder.groups[3], 2)
+        assert_fixed(finder.groups[4], 61)
 
         for group in finder.groups[5:]:
             assert_unfixed(group)
 
         finder.fix(date2=dt.date(2087, 4, 3))
         for i, v in enumerate([2086, 2086, 3, 2, 61]):
-            assert finder.groups[i].fixed_value == v
+            assert_fixed(finder.groups[i], v)
 
-        assert_fixed(finder.groups[5], 2087, "2087", "2087")
-        assert_fixed(finder.groups[6], 4, "04", "04")
-        assert_fixed(finder.groups[7], 3, "03", "03")
-        assert_fixed(finder.groups[8], 93, "093", "093")
+        assert_fixed(finder.groups[5], 2087)
+        assert_fixed(finder.groups[6], 4)
+        assert_fixed(finder.groups[7], 3)
+        assert_fixed(finder.groups[8], 93)
 
     def test_fix_datetime(self) -> None:
         finder = Finder(pattern_datetime.pattern)
@@ -578,20 +480,20 @@ class TestFixing:
         date2 = dt.datetime(2087, 4, 3, 18, 19, 20)
 
         finder.fix(date=date)
-        assert_fixed(finder.groups[0], "2086-03-02", "2086-03-02", r"2086\-03\-02")
-        assert_fixed(finder.groups[1], 15, "15", "15")
-        assert_fixed(finder.groups[2], 16, "16", "16")
-        assert_fixed(finder.groups[3], 17, "17", "17")
+        assert_fixed(finder.groups[0], "2086-03-02")
+        assert_fixed(finder.groups[1], 15)
+        assert_fixed(finder.groups[2], 16)
+        assert_fixed(finder.groups[3], 17)
 
         for group in finder.groups[4:]:
             assert_unfixed(group)
 
         finder.fix(date2=date2)
         for i, v in enumerate(["2086-03-02", 15, 16, 17]):
-            assert finder.groups[i].fixed_value == v
+            assert_fixed(finder.groups[i], v)
 
-        assert_fixed(finder.groups[4], "20870403", "20870403", "20870403")
-        assert_fixed(finder.groups[5], "181920", "181920", "181920")
+        assert_fixed(finder.groups[4], "20870403")
+        assert_fixed(finder.groups[5], "181920")
 
     def test_fix_date_wrong(self) -> None:
         finder = Finder("%(Y).ext")
@@ -619,32 +521,30 @@ class TestFixing:
         )
         finder.fix(date=date)
 
-        assert_fixed(groups["a"], *["Thu"] * 3)
-        assert_fixed(groups["A"], *["Thursday"] * 3)
-        assert_fixed(groups["b"], *["Oct"] * 3)
-        assert_fixed(groups["B"], *["October"] * 3)
-        assert_fixed(groups["d"], 22, "22", "22")
-        assert_fixed(groups["f"], 214733, "214733", "214733")
-        assert_fixed(groups["F"], "2026-10-22", "2026-10-22", r"2026\-10\-22")
-        assert_fixed(groups["H"], 18, "18", "18")
-        assert_fixed(groups["I"], 6, "06", "06")
-        assert_fixed(groups["j"], 295, "295", "295")
-        assert_fixed(groups["m"], 10, "10", "10")
-        assert_fixed(groups["M"], 20, "20", "20")
-        assert_fixed(groups["p"], *["PM"] * 3)
-        assert_fixed(groups["P"], *["pm"] * 3)
-        assert_fixed(
-            groups["s"], 1792688383.214733, "1792688383.214733", r"1792688383\.214733"
-        )
-        assert_fixed(groups["S"], 43, "43", "43")
-        assert_fixed(groups["T"], *["182043"] * 3)
-        assert_fixed(groups["u"], 4, "4", "4")
-        assert_fixed(groups["U"], 42, "42", "42")
-        assert_fixed(groups["w"], 4, "4", "4")
-        assert_fixed(groups["W"], 42, "42", "42")
-        assert_fixed(groups["x"], *["20261022"] * 3)
-        assert_fixed(groups["Y"], 2026, "2026", "2026")
-        assert_fixed(groups["z"], "+0121", "+0121", r"\+0121")
+        assert_fixed(groups["a"], "Thu")
+        assert_fixed(groups["A"], "Thursday")
+        assert_fixed(groups["b"], "Oct")
+        assert_fixed(groups["B"], "October")
+        assert_fixed(groups["d"], 22)
+        assert_fixed(groups["f"], 214733)
+        assert_fixed(groups["F"], "2026-10-22")
+        assert_fixed(groups["H"], 18)
+        assert_fixed(groups["I"], 6)
+        assert_fixed(groups["j"], 295)
+        assert_fixed(groups["m"], 10)
+        assert_fixed(groups["M"], 20)
+        assert_fixed(groups["p"], "PM")
+        assert_fixed(groups["P"], "pm")
+        assert_fixed(groups["s"], 1792688383.214733)
+        assert_fixed(groups["S"], 43)
+        assert_fixed(groups["T"], "182043")
+        assert_fixed(groups["u"], 4)
+        assert_fixed(groups["U"], 42)
+        assert_fixed(groups["w"], 4)
+        assert_fixed(groups["W"], 42)
+        assert_fixed(groups["x"], "20261022")
+        assert_fixed(groups["Y"], 2026)
+        assert_fixed(groups["z"], "+0121")
 
     def test_fix_multiple_dates(self) -> None:
         def assert_fixed_(groups: dict[str, Group], values: dict) -> None:
@@ -682,7 +582,7 @@ class TestMatches:
         self, filename: str | Path | None = None
     ) -> tuple[Finder, FileMatch]:
         if filename is None:
-            filename = Path("A_05_abc_def", "true.&-15.2.txt")
+            filename = Path("A_05_abc_def", "true.b+&-15.2.txt")
 
         finder = Finder(pattern_general.pattern)
         filematch = finder.find_matches(filename)
@@ -700,6 +600,7 @@ class TestMatches:
         assert filematch.get_value("fmt_str", parse=False) == "abc"
         assert filematch.get_value("custom_rgx", parse=False) == "def"
         assert filematch.get_value("bool", parse=False) == "true."
+        assert filematch.get_value("enum", parse=False) == "b+"
         assert filematch.get_value("optional", parse=False) == "&-15.2"
 
         # Make sure we have not triggered any parsing
@@ -714,12 +615,14 @@ class TestMatches:
         assert filematch.get_value("fmt_str") == "abc"
         assert filematch.get_value("custom_rgx") == "def"
         assert filematch.get_value("bool") is True
+        assert filematch.get_value("enum") == "b+"
         assert filematch.get_value("optional") == -15.2
 
         assert filematch["fmt_int"] == 5
         assert filematch["fmt_str"] == "abc"
         assert filematch["custom_rgx"] == "def"
         assert filematch["bool"] is True
+        assert filematch["enum"] == "b+"
         assert filematch["optional"] == -15.2
 
         # Make sure the parsed value is cached
@@ -728,7 +631,7 @@ class TestMatches:
 
     def test_optional(self) -> None:
         """Test optional group has empty match."""
-        _, filematch = self.get_filematch(Path("A_05_abc_def", "true..txt"))
+        _, filematch = self.get_filematch(Path("A_05_abc_def", "true.b+.txt"))
         assert filematch is not None
 
         assert filematch.get_value("optional", parse=False) == ""
@@ -898,28 +801,10 @@ class TestMakeFilename:
             "fmt_str": "a+",
             "custom_rgx": "b+",
             "bool": True,
+            "enum": "b+",
             "optional": 0.1,
         }
-        filename = Path("base", "A_01_a+_b+", "true.&0.1.txt")
-
-        assert finder.make_filename(fixes) == filename
-        assert finder.make_filename(**fixes) == filename
-
-        finder.fix(fixes)
-        assert finder.make_filename() == filename
-
-    def test_by_str(self) -> None:
-        """String values are not escaped."""
-        finder = Finder(pattern_general.pattern, root="base")
-
-        fixes: dict[str, Any] = {
-            "fmt_int": "a+",
-            "fmt_str": "b+",
-            "custom_rgx": "c+",
-            "bool": "d+",
-            "optional": "e+",
-        }
-        filename = Path("base", "A_a+_b+_c+", "d+&e+.txt")
+        filename = Path("base", "A_01_a+_b+", "true.b+&0.1.txt")
 
         assert finder.make_filename(fixes) == filename
         assert finder.make_filename(**fixes) == filename
@@ -947,13 +832,14 @@ class TestMakeFilename:
             fmt_int=1,
             fmt_str="a+",
             bool=True,
+            enum="c",
         )
         assert finder.make_filename(custom_rgx="b+", optional=0.5) == Path(
-            "base", "A_01_a+_b+", "true.&0.5.txt"
+            "base", "A_01_a+_b+", "true.c&0.5.txt"
         )
 
         assert finder.make_filename(custom_rgx="b+", optional=0.5, fmt_int=5) == Path(
-            "base", "A_05_a+_b+", "true.&0.5.txt"
+            "base", "A_05_a+_b+", "true.c&0.5.txt"
         )
 
     def test_optional(self) -> None:
@@ -964,10 +850,11 @@ class TestMakeFilename:
             fmt_int=1,
             fmt_str="a+",
             bool=True,
+            enum="a",
         )
         assert finder.make_filename(
             fmt_int=1, fmt_str="a", custom_rgx="b", bool=False
-        ) == Path("base", "A_01_a_b", "false..txt")
+        ) == Path("base", "A_01_a_b", "false.a.txt")
 
     def test_multiple_fix(self) -> None:
         """The first value is used when fixed to multiple values."""
@@ -977,14 +864,15 @@ class TestMakeFilename:
             fmt_int=[1, 2, 3],
             fmt_str=["a1", "a2"],
             bool=[True, False],
+            enum=["b+", "a"],
         )
-        assert finder.make_filename(
-            custom_rgx=["b1", "b2"], optional=[0.5, 0.6, 0.7]
-        ) == Path("base", "A_01_a1_b1", "true.&0.5.txt")
+        assert finder.make_filename(custom_rgx="b1", optional=0.5) == Path(
+            "base", "A_01_a1_b1", "true.b+&0.5.txt"
+        )
 
-        assert finder.make_filename(
-            custom_rgx=["b1"], optional=[0.5, 0.6, 0.7], fmt_int=[2, 3]
-        ) == Path("base", "A_02_a1_b1", "true.&0.5.txt")
+        assert finder.make_filename(custom_rgx="b1", optional=0.5, fmt_int=2) == Path(
+            "base", "A_02_a1_b1", "true.b+&0.5.txt"
+        )
 
     def test_doubles(self) -> None:
         """Multiple groups with the same name are correctly handled."""

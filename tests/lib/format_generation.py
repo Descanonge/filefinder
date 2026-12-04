@@ -1,7 +1,6 @@
 """Format-related utilities and strategies."""
 
 import math
-import sys
 from dataclasses import dataclass
 from typing import Any
 
@@ -9,7 +8,7 @@ from hypothesis import strategies as st
 
 from filefinder.format import Format, FormatError
 
-from . import MAX_CODEPOINT, MAX_TEXT_SIZE, Drawer, build_exclude, form
+from . import Drawer, form, text
 
 
 @dataclass
@@ -83,9 +82,7 @@ class FormatSpecs:
     def get_regex(self, *, capture: bool = False) -> str:
         return Format(self.format_string).get_regex(capture=capture)
 
-    def get_value_strategy(
-        self, *, for_pattern: bool = False, for_filename: bool = False
-    ) -> st.SearchStrategy[str | int | float]:
+    def get_value_strategy(self) -> st.SearchStrategy[str | int | float]:
         """Return appropriate strategy for this format instance.
 
         Take into account precision.
@@ -98,18 +95,7 @@ class FormatSpecs:
 
         # String
         if self.kind == "s":
-            exclude = build_exclude(for_pattern=for_pattern, for_filename=for_filename)
-            exclude_cat = ["C"]
-            if sys.platform in ["win32", "cygwin", "macos"]:
-                exclude_cat += ["Z", "P", "S", "M"]
-            strat = st.text(
-                alphabet=st.characters(
-                    max_codepoint=MAX_CODEPOINT,
-                    exclude_categories=exclude_cat,  # pyrefly: ignore[bad-argument-type]
-                    exclude_characters=exclude,
-                ),
-                max_size=MAX_TEXT_SIZE,
-            )
+            strat = text()
             # do not allow fill character (if it exists) on the edges of the string
             # this gives ambiguous parsing
             fill = self.fill if self.fill and self.align else " "
@@ -161,24 +147,15 @@ class StFormat:
         return st.one_of(st.none(), st.integers(0, 32))
 
     @classmethod
-    def fill(
-        cls, *, for_pattern: bool = False, for_filename: bool = False
-    ) -> st.SearchStrategy[str]:
+    def fill(cls, *, for_pattern: bool = False) -> st.SearchStrategy[str]:
         """Strategy for fill characters.
 
         '{}' characters are excluded to avoid format-calls issues. Other characters are
         excluded using :func:`build_exclude`.
         """
-        exclude = build_exclude(
-            set("{}"), for_pattern=for_pattern, for_filename=for_filename
-        )
-
-        alph = st.characters(
-            exclude_categories=["Cc", "Cs"],
-            exclude_characters=exclude,
-            max_codepoint=MAX_CODEPOINT,
-        )
-        return st.text(alphabet=alph, min_size=0, max_size=1)
+        exclude = ["%", "(", ")"] if for_pattern else []
+        exclude += ["{", "}"]
+        return text(exclude_characters=exclude, min_size=0, max_size=1)
 
     @classmethod
     def format(
@@ -187,7 +164,6 @@ class StFormat:
         *,
         safe: bool = True,
         for_pattern: bool = False,
-        for_filename: bool = False,
     ) -> st.SearchStrategy[FormatSpecs]:
         """Generate a full format string.
 
@@ -217,7 +193,7 @@ class StFormat:
                 if k in "feE":
                     to_draw.append("precision")
 
-            fill = draw(cls.fill(for_pattern=for_pattern, for_filename=for_filename))
+            fill = draw(cls.fill(for_pattern=for_pattern))
 
             return FormatSpecs(
                 kind=k,
@@ -233,21 +209,13 @@ class StFormat:
         return strat
 
     @classmethod
-    def value(
-        cls,
-        st_specs: st.SearchStrategy[FormatSpecs],
-        *,
-        for_pattern: bool = False,
-        for_filename: bool = False,
-    ) -> st.SearchStrategy[Any]:
+    def value(cls, st_specs: st.SearchStrategy[FormatSpecs]) -> st.SearchStrategy[Any]:
         """Return strategy for value corresponding to a given format-specs strategy."""
 
         @st.composite
         def strat(draw: Drawer) -> Any:
             specs = draw(st_specs)
-            strat = specs.get_value_strategy(
-                for_pattern=for_pattern, for_filename=for_filename
-            )
+            strat = specs.get_value_strategy()
             return draw(strat)
 
         return strat()
@@ -259,13 +227,8 @@ class StFormat:
         *,
         safe: bool = True,
         for_pattern: bool = False,
-        for_filename: bool = False,
     ) -> tuple[st.SearchStrategy[FormatSpecs], st.SearchStrategy[Any]]:
         """Return a strategy for a format and the corresponding value strategy."""
-        specs = st.shared(
-            cls.format(
-                kind=kind, safe=safe, for_pattern=for_pattern, for_filename=for_filename
-            )
-        )
-        value = cls.value(specs, for_pattern=for_pattern, for_filename=for_filename)
+        specs = st.shared(cls.format(kind=kind, safe=safe, for_pattern=for_pattern))
+        value = cls.value(specs)
         return specs, value

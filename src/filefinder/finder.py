@@ -403,11 +403,7 @@ class Finder:
         if nested is None:
             return extract_files(self._matches)
 
-        names = {g.name for g in self.groups}
         nested = [[name] if isinstance(name, str) else name for name in nested]
-        for name in itertools.chain(*nested):
-            if name not in names:
-                raise KeyError(f"{name} is not in Finder groups.")
         return nest(self._matches, nested, relative=relative)
 
     def fix(

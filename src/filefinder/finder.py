@@ -69,6 +69,15 @@ class Finder:
         Tuple of (prefix, start characters, end characters) that defines how groups are
         delimited in the pattern. Start and end character must be balanced within the
         group. Prefix can be empty. If None, the default ``%()`` is used.
+    file_type:
+        Restrict types of files scanned. All types present in this string will be
+        scanned for:
+
+        - ``"f"``: regular file
+        - ``"d"``: directory
+
+        Is automatically set to ``"d"`` (only directories) if the pattern ends in a
+        folder separator.
     """
 
     MAX_SCAN_DEPTH: int = 32
@@ -83,6 +92,7 @@ class Finder:
         scan_everything: bool = False,
         follow_symlinks: bool = False,
         group_delimiters: tuple[str, str, str] | None = None,
+        file_type: str = "fd",
     ) -> None:
         if root is None:
             root = Path.cwd()
@@ -92,20 +102,10 @@ class Finder:
         self._regex_outside_groups: bool = regex_outside_groups
         self._scan_everything: bool = scan_everything
         self._follow_symlinks: bool = follow_symlinks
+        self._file_type: str = file_type
         if group_delimiters is None:
             group_delimiters = ("%", "(", ")")
         self._group_delimiters: tuple[str, str, str] = group_delimiters
-
-        self.file_type: str = "fd"
-        """Restrict type of files scanned.
-
-        Combination of types that will be kept:
-        - `"f"`: regular file
-        - `"d"`: directory
-
-        Is automatically set to `"d"` (only directories) if the pattern ends by a folder
-        separator.
-        """
 
         self.groups: list[Group] = []
         """Group objects, in the order they appear in the pattern."""
@@ -193,6 +193,28 @@ class Finder:
     def follow_symlinks(self, follow_symlinks: bool) -> None:
         if follow_symlinks != self._follow_symlinks:
             self._follow_symlinks = follow_symlinks
+            self.clear_cache()
+
+    @property
+    def file_type(self) -> str:
+        """What types of files will be scanned.
+
+        Each type correspond to a character. Every file type present will be scanned for.
+
+        - ``"f"``: regular files
+        - ``"d"``: directory
+
+        .. note::
+
+            This property can be set. If the given value is different from the current
+            one, the cache will be cleared.
+        """
+        return self._file_type
+
+    @file_type.setter
+    def file_type(self, file_type: str) -> None:
+        if set(file_type) != set(self._file_type):
+            self._file_type = file_type
             self.clear_cache()
 
     @property
@@ -734,7 +756,7 @@ class Finder:
         """Set pattern, re-create group objects, remove all filters."""
         sep = re.escape(os.sep) if self.regex_outside_groups else os.sep
         if pattern.endswith(sep):
-            self.file_type = "d"
+            self._file_type = "d"
             pattern = pattern.removesuffix(sep)
 
         self.clear_cache()
@@ -891,7 +913,7 @@ class Finder:
         self, dirnames: Sequence[str], filenames: Sequence[str]
     ) -> list[str]:
         out = []
-        for c in set(self.file_type):
+        for c in set(self._file_type):
             if c == "f":
                 out += list(filenames)
             elif c == "d":

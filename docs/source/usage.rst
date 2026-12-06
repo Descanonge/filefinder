@@ -45,8 +45,8 @@ Whenever the :class:`.Finder` scans for files, it will cache the results (check
 Changing some options may clear the cache:
 
 * changing the value of properties :attr:`~.Finder.scan_everything`,
-  :attr:`~.Finder.regex_outside_groups`, :attr:`~.Finder.follow_symlinks` will
-  clear the cache
+  :attr:`~.Finder.regex_outside_groups`, :attr:`~.Finder.follow_symlinks`,
+  :attr:`~.Finder.file_type` will clear the cache
 * changing the value of :attr:`~.Finder.pattern` or
   :attr:`~.Finder.group_delimiters` will clear the cache, re-create group
   objects, and remove all filters.

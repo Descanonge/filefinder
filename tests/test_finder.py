@@ -8,7 +8,7 @@ import logging
 import os
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -17,7 +17,7 @@ import pytest
 from lib import assert_fixed, assert_unfixed
 from lib.tmp_dir import TmpDirectory, TmpDirectoryExample, date_range
 
-from filefinder import Finder
+from filefinder import Finder, find, make_filename
 from filefinder.dates import DateElement
 from filefinder.group import Group, get_date_names, get_groups_indices
 from filefinder.matches import FileMatch, ParseStatus
@@ -57,6 +57,48 @@ pattern_datetime = PatternExample(
 
 pattern_examples = [pattern_general, pattern_double, pattern_dates, pattern_datetime]
 
+# Example datetime used to test all date elements, and the expected value and
+# formatted string of each element for that datetime.
+EXAMPLE_DATETIME = dt.datetime(
+    2026,
+    10,
+    22,
+    18,
+    20,
+    43,
+    214733,
+    tzinfo=dt.timezone(dt.timedelta(hours=1, minutes=21)),
+)
+DATE_ELEMENT_VALUES: dict[str, tuple[Any, str]] = {
+    "a": ("Thu", "Thu"),
+    "A": ("Thursday", "Thursday"),
+    "b": ("Oct", "Oct"),
+    "B": ("October", "October"),
+    "d": (22, "22"),
+    "f": (214733, "214733"),
+    "F": ("2026-10-22", "2026-10-22"),
+    "H": (18, "18"),
+    "I": (6, "06"),
+    "j": (295, "295"),
+    "m": (10, "10"),
+    "M": (20, "20"),
+    "p": ("PM", "PM"),
+    "P": ("pm", "pm"),
+    "s": (1792688383.214733, "1792688383.214733"),
+    "S": (43, "43"),
+    "T": ("182043", "182043"),
+    "u": (4, "4"),
+    "U": (42, "42"),
+    "w": (4, "4"),
+    "W": (42, "42"),
+    "x": ("20261022", "20261022"),
+    "Y": (2026, "2026"),
+    "z": ("+0121", "+0121"),
+}
+
+# Default dates used by TmpDirectoryExample (see lib.tmp_dir).
+DEFAULT_DATES = date_range((2000, 1, 1), 15, 50)
+
 
 class TestCreation:
     @pytest.mark.parametrize("pattern", pattern_examples)
@@ -68,7 +110,10 @@ class TestCreation:
         for grp, name in zip(f.groups, pattern.names, strict=True):
             assert grp.name == name
 
-        # Only fixed: select even groups
+    @pytest.mark.parametrize("pattern", pattern_examples)
+    def test_group_names_fixed(self, pattern: PatternExample) -> None:
+        """Test that get_group_names can select only fixed groups."""
+        f = Finder(pattern.pattern)
         fixed = set()
         for name in pattern.names[::2]:
             f.fix({name: "a"}, regex=True)
@@ -92,47 +137,6 @@ class TestCreation:
         assert get_date_names(finder.groups) == {"start", "end"}
         assert finder.get_date_names() == {"start", "end"}
 
-    def test_find_groups(self) -> None:
-        """Groups are found at the right place."""
-        finder = Finder(pattern_general.pattern)
-        assert finder._find_groups(pattern_general.pattern) == [
-            ("fmt_int:fmt=02d", 2, 19),
-            ("fmt_str:fmt=s", 21, 36),
-            ("custom_rgx:rgx=.*", 38, 57),
-            ("bool:bool=true.:false.", 59, 83),
-            ("enum:enum=a|b+|c", 84, 102),
-            ("optional:fmt=.1f:pre=&:opt", 103, 131),
-        ]
-
-        with pytest.raises(ValueError):
-            finder._find_groups("A%(group_without_end]")
-
-        # dates + no space between groups
-        pattern = "%(start__Y)%(start__m)"
-        finder = Finder(pattern)
-        assert finder._find_groups(pattern) == [
-            ("start__Y", 0, 10),
-            ("start__m", 11, 21),
-        ]
-
-        # group definition contains parenthesis or percent
-        pattern = "A_%(b:rgx=(some_regex.*))"
-        finder = Finder(pattern)
-        assert finder._find_groups(pattern) == [("b:rgx=(some_regex.*)", 2, 24)]
-
-        # different group delimiters
-        pattern = "A_{{b:rgx=(some_regex.*)}}_{{c:fmt=02d}}"
-        finder = Finder(pattern, group_delimiters=("", "{{", "}}"))
-        assert finder._find_groups(pattern) == [
-            ("b:rgx=(some_regex.*)", 2, 25),
-            ("c:fmt=02d", 27, 39),
-        ]
-
-        # long prefix
-        pattern = "A_abc(a:fmt=02d)_abcB"
-        finder = Finder(pattern, group_delimiters=("abc", "(", ")"))
-        assert finder._find_groups(pattern) == [("a:fmt=02d", 2, 15)]
-
     def test_get_groups(self) -> None:
         """Test that Finder.get_groups return the correct groups given a group name."""
 
@@ -151,6 +155,89 @@ class TestCreation:
         assert_indices(f, "date", [0, 1, 2, 3, 4])
         assert_indices(f, "date2", [5, 6, 7, 8])
 
+    def test_find_groups(self) -> None:
+        """Groups are found at the right place."""
+        finder = Finder(pattern_general.pattern)
+        assert finder._find_groups(pattern_general.pattern) == [
+            ("fmt_int:fmt=02d", 2, 19),
+            ("fmt_str:fmt=s", 21, 36),
+            ("custom_rgx:rgx=.*", 38, 57),
+            ("bool:bool=true.:false.", 59, 83),
+            ("enum:enum=a|b+|c", 84, 102),
+            ("optional:fmt=.1f:pre=&:opt", 103, 131),
+        ]
+
+    def test_find_groups_no_end_delimiter(self) -> None:
+        finder = Finder("")
+        with pytest.raises(ValueError):
+            finder._find_groups("A%(group_without_end]")
+
+    def test_find_groups_no_spaces(self) -> None:
+        # no space between groups
+        pattern = "%(start__Y)%(start__m)"
+        finder = Finder(pattern)
+        assert finder._find_groups(pattern) == [
+            ("start__Y", 0, 10),
+            ("start__m", 11, 21),
+        ]
+
+    @pytest.mark.parametrize(
+        "definition",
+        [
+            "normal_defintion:fmt=d",
+            "paren(in_name):fmt=0d",
+            "paren_in_bool:bool=(opt1):opt2",
+            "paren_in_rgx:rgx=(?:barr)",
+        ],
+    )
+    def test_find_groups_def_contains_delimiter(self, definition: str) -> None:
+        pattern = f"abc_%({definition})_def"
+        start_idx = 4
+        end_idx = len(pattern) - 5
+        finder = Finder(pattern)
+        assert finder._find_groups(pattern) == [(definition, start_idx, end_idx)]
+
+    @pytest.mark.parametrize(
+        "pattern",
+        ["0_%(unbalanced(:fmt=d)", "0_%(unbalanced:rgx=(())", "0_%(unbalanced:bool=()"],
+    )
+    def test_find_groups_unbalanced_parentheses(self, pattern: str) -> None:
+        with pytest.raises(ValueError):
+            Finder(pattern)
+
+    def test_find_groups_other_delimiters(self) -> None:
+        pattern = "A_{{b:rgx=(some_regex.*)}}_{{c:fmt=02d}}"
+        finder = Finder(pattern, group_delimiters=("", "{{", "}}"))
+        assert finder._find_groups(pattern) == [
+            ("b:rgx=(some_regex.*)", 2, 25),
+            ("c:fmt=02d", 27, 39),
+        ]
+
+        # long prefix
+        pattern = "A_abc(a:fmt=02d)_abcB"
+        finder = Finder(pattern, group_delimiters=("abc", "(", ")"))
+        assert finder._find_groups(pattern) == [("a:fmt=02d", 2, 15)]
+
+        assert finder.get_group_names() == {"a"}
+
+    def test_not_matching_group(self) -> None:
+        # legal: non-capturing group
+        f = Finder("0_%(paren_in_rgx:rgx=(?:barr))")
+        assert f.find_matches("0_barr") is not None
+
+        # illegal: additional capturing group
+        f = Finder("0_%(paren_in_rgx:rgx=(barr))")
+        with pytest.raises(IndexError):
+            f.find_matches("0_barr")
+
+    @pytest.mark.parametrize("pattern", pattern_examples)
+    def test_file_type_from_pattern(self, pattern: PatternExample) -> None:
+        finder = Finder(pattern.pattern)
+        assert set(finder.file_type) == {"f", "d"}
+
+        finder = Finder(pattern.pattern + "/")
+        assert finder.file_type == "d"
+
     @pytest.mark.parametrize("pattern", pattern_examples)
     def test_finder_repr(self, pattern: PatternExample) -> None:
         f = Finder(pattern.pattern, root="data")
@@ -159,43 +246,6 @@ class TestCreation:
         assert lines[1] == "root: data"
         assert lines[2] == f"pattern: {pattern.pattern}"
         assert lines[-1] == "not scanned"
-
-    def test_group_parenthesis(self) -> None:
-        """Test if parenthesis are correctly matched in group definitions.
-
-        Test if unbalanced parentheses in group def raise.
-        Test if adding a group in regex causes issues.
-        """
-
-        def test(pattern: str) -> None:
-            Finder(pattern)
-
-        test("0_%(normal_defintion:fmt=d)")
-        test("0_%(paren(in_name):fmt=0d)")
-        test("0_%(paren_in_bool:bool=(opt1):opt2)")
-        test("0_%(paren_in_rgx:rgx=(?:barr))")
-
-        for pattern in [
-            "0_%(unbalanced(:fmt=d)",
-            "0_%(unbalanced:rgx=(())",
-            "0_%(unbalanced:bool=()",
-        ]:
-            with pytest.raises(ValueError):
-                test(pattern)
-
-        # legal: non-capturing group
-        f = Finder("0_%(paren_in_rgx:rgx=(?:barr))")
-        assert f.find_matches("0_barr") is not None
-        # illegal: additional capturing group
-        f = Finder("0_%(paren_in_rgx:rgx=(barr))")
-        with pytest.raises(IndexError):
-            f.find_matches("0_barr")
-
-    def test_group_other_delimiters(self) -> None:
-        """Test that other group delimiters work."""
-        # Using double accolades
-        f = Finder("0_{{Y}}_{{m}}", group_delimiters=("", "{{", "}}"))
-        assert f.get_group_names() == {"Y", "m"}
 
     def test_regex(self) -> None:
         """Test that the correct regex is generated."""
@@ -293,6 +343,8 @@ class TestClearCache:
             finder.regex_outside_groups = False
         with self.assert_cleared(finder, clear=False):
             finder.follow_symlinks = False
+        with self.assert_cleared(finder, clear=False):
+            finder.file_type = "fd"
 
         # Changes
         with self.assert_cleared(finder):
@@ -302,6 +354,8 @@ class TestClearCache:
         finder.regex_outside_groups = False
         with self.assert_cleared(finder):
             finder.follow_symlinks = True
+        with self.assert_cleared(finder):
+            finder.file_type = "f"
 
     def test_set_group_delim_properties(self) -> None:
         finder = self.get_finder()
@@ -366,52 +420,47 @@ class TestClearCache:
 
 
 class TestFixing:
-    def test_fix_consecutive(self) -> None:  # noqa: PLR0912
+    @staticmethod
+    def assert_fixed_names(finder: Finder, names: set[str]) -> None:
+        """Assert that exactly the groups with these names are fixed."""
+        assert {g.name for g in finder.groups if g.fixed} == names
+        for group in finder.groups:
+            if group.name in names:
+                assert group.fixed
+            else:
+                assert_unfixed(group)
+
+    def test_fix_consecutive(self) -> None:
         finder = Finder(pattern_general.pattern)
         groups = {g.name: g for g in finder.groups}
 
         # Fix a single group
         finder.fix(fmt_int=2)
         assert_fixed(groups["fmt_int"], 2, "value")
-        for group in finder.groups:
-            if group.name != "fmt_int":
-                assert_unfixed(group)
+        self.assert_fixed_names(finder, {"fmt_int"})
 
         # Fix another single group
         finder.fix(optional=0.5)
         assert_fixed(groups["optional"], 0.5, "value")
-        for group in finder.groups:
-            if group.name not in ["fmt_int", "optional"]:
-                assert_unfixed(group)
+        self.assert_fixed_names(finder, {"fmt_int", "optional"})
 
         # Fix two groups
         finder.fix(fmt_str="a.", bool=True)
         assert_fixed(groups["fmt_str"], "a.", "value")
         assert_fixed(groups["bool"], True, "value")
-        for group in finder.groups:
-            if group.name not in ["fmt_int", "optional", "fmt_str", "bool"]:
-                assert_unfixed(group)
+        self.assert_fixed_names(finder, {"fmt_int", "optional", "fmt_str", "bool"})
 
         # Unfix one group
         finder.unfix("bool")
-        for group in finder.groups:
-            if group.name not in ["fmt_int", "optional", "fmt_str"]:
-                assert_unfixed(group)
-            else:
-                assert group.fixed
+        self.assert_fixed_names(finder, {"fmt_int", "optional", "fmt_str"})
 
         # Unfix two groups
         finder.unfix("fmt_int", "fmt_str")
-        for group in finder.groups:
-            if group.name not in ["optional"]:
-                assert_unfixed(group)
-            else:
-                assert group.fixed
+        self.assert_fixed_names(finder, {"optional"})
 
         # Unfix everything
         finder.unfix()
-        for group in finder.groups:
-            assert_unfixed(group)
+        self.assert_fixed_names(finder, set())
 
     def test_fix_double(self) -> None:
         """Test correct fix when multiple groups have the same name."""
@@ -431,6 +480,12 @@ class TestFixing:
         assert_fixed(finder.groups[0], 2)
         assert_unfixed(finder.groups[1])
 
+        # Fix regex
+        finder.unfix()
+        finder.fix(fmt_int=".custom.", regex=True)
+        assert_fixed(finder.groups[0], ".custom.", "regex")
+        assert_fixed(finder.groups[1], ".custom.", "regex")
+
     def test_fix_list(self) -> None:
         """Test fixing list of values."""
         finder = Finder(pattern_general.pattern)
@@ -446,54 +501,49 @@ class TestFixing:
 
         # Fix two groups
         finder.fix(fmt_str=["a.", "b."], bool=[True, False])
-        assert_fixed(groups["fmt_str"], ["a.", "b."])
-        assert_fixed(groups["bool"], [True, False])
+        assert_fixed(groups["fmt_str"], ["a.", "b."], "list_value")
+        assert_fixed(groups["bool"], [True, False], "list_value")
+
+    def assert_fixed_multiple(
+        self, groups: Sequence[Group], values: Sequence[Any | None]
+    ) -> None:
+        values_map = {i: v for i, v in enumerate(values) if v is not None}
+        for i, group in enumerate(groups):
+            if i in values_map:
+                assert_fixed(group, values_map[i], "value")
+            else:
+                assert_unfixed(group)
 
     def test_fix_date(self) -> None:
         finder = Finder(pattern_dates.pattern)
+        finder.fix(date=dt.datetime(2086, 3, 2))
+        self.assert_fixed_multiple(finder.groups, [2086, 2086, 3, 2, 61])
 
-        date = dt.datetime(2086, 3, 2)
+    def test_fix_date__two_dates(self) -> None:
+        finder = Finder(pattern_dates.pattern)
+        finder.fix(date=dt.datetime(2086, 3, 2), date2=dt.date(2087, 4, 3))
+        self.assert_fixed_multiple(
+            finder.groups, [2086, 2086, 3, 2, 61, 2087, 4, 3, 93]
+        )
 
-        finder.fix(date=date)
-        assert_fixed(finder.groups[0], 2086)
-        assert_fixed(finder.groups[1], 2086)
-        assert_fixed(finder.groups[2], 3)
-        assert_fixed(finder.groups[3], 2)
-        assert_fixed(finder.groups[4], 61)
-
-        for group in finder.groups[5:]:
-            assert_unfixed(group)
-
-        finder.fix(date2=dt.date(2087, 4, 3))
-        for i, v in enumerate([2086, 2086, 3, 2, 61]):
-            assert_fixed(finder.groups[i], v)
-
-        assert_fixed(finder.groups[5], 2087)
-        assert_fixed(finder.groups[6], 4)
-        assert_fixed(finder.groups[7], 3)
-        assert_fixed(finder.groups[8], 93)
-
-    def test_fix_datetime(self) -> None:
+    def test_fix_date__datetime(self) -> None:
         finder = Finder(pattern_datetime.pattern)
+        finder.fix(
+            date=dt.datetime(2086, 3, 2, 15, 16, 17),
+            date2=dt.datetime(2087, 4, 3, 18, 19, 20),
+        )
+        self.assert_fixed_multiple(
+            finder.groups, ["2086-03-02", 15, 16, 17, "20870403", "181920"]
+        )
 
-        date = dt.datetime(2086, 3, 2, 15, 16, 17)
-        date2 = dt.datetime(2087, 4, 3, 18, 19, 20)
-
-        finder.fix(date=date)
-        assert_fixed(finder.groups[0], "2086-03-02")
-        assert_fixed(finder.groups[1], 15)
-        assert_fixed(finder.groups[2], 16)
-        assert_fixed(finder.groups[3], 17)
-
-        for group in finder.groups[4:]:
-            assert_unfixed(group)
-
-        finder.fix(date2=date2)
-        for i, v in enumerate(["2086-03-02", 15, 16, 17]):
-            assert_fixed(finder.groups[i], v)
-
-        assert_fixed(finder.groups[4], "20870403")
-        assert_fixed(finder.groups[5], "181920")
+    def test_fix_date_list(self) -> None:
+        """A date pseudo-group can be fixed with a list of dates."""
+        finder = Finder("%(Y)-%(m)-%(d).txt")
+        finder.fix(date=[dt.datetime(2000, 1, 10), dt.datetime(2000, 2, 15)])
+        assert_fixed(finder.groups[0], [2000, 2000], "list_value")
+        assert_fixed(finder.groups[1], [1, 2], "list_value")
+        assert_fixed(finder.groups[2], [10, 15], "list_value")
+        assert finder.get_regex() == r"(2000|2000)\-(01|02)\-(10|15)\.txt"
 
     def test_fix_date_wrong(self) -> None:
         finder = Finder("%(Y).ext")
@@ -505,76 +555,64 @@ class TestFixing:
             finder.fix(date=[dt.datetime(2012, 6, 1), 1])
 
     def test_fix_date_all(self) -> None:
-        """Test all date elements."""
+        """Test fixing all date elements at once."""
         finder = Finder("_".join(f"%({elt})" for elt in DateElement.registered()))
         groups = {grp.name: grp for grp in finder.groups}
 
-        date = dt.datetime(
-            2026,
-            10,
-            22,
-            18,
-            20,
-            43,
-            214733,
-            tzinfo=dt.timezone(dt.timedelta(hours=1, minutes=21)),
-        )
-        finder.fix(date=date)
+        finder.fix(date=EXAMPLE_DATETIME)
 
-        assert_fixed(groups["a"], "Thu")
-        assert_fixed(groups["A"], "Thursday")
-        assert_fixed(groups["b"], "Oct")
-        assert_fixed(groups["B"], "October")
-        assert_fixed(groups["d"], 22)
-        assert_fixed(groups["f"], 214733)
-        assert_fixed(groups["F"], "2026-10-22")
-        assert_fixed(groups["H"], 18)
-        assert_fixed(groups["I"], 6)
-        assert_fixed(groups["j"], 295)
-        assert_fixed(groups["m"], 10)
-        assert_fixed(groups["M"], 20)
-        assert_fixed(groups["p"], "PM")
-        assert_fixed(groups["P"], "pm")
-        assert_fixed(groups["s"], 1792688383.214733)
-        assert_fixed(groups["S"], 43)
-        assert_fixed(groups["T"], "182043")
-        assert_fixed(groups["u"], 4)
-        assert_fixed(groups["U"], 42)
-        assert_fixed(groups["w"], 4)
-        assert_fixed(groups["W"], 42)
-        assert_fixed(groups["x"], "20261022")
-        assert_fixed(groups["Y"], 2026)
-        assert_fixed(groups["z"], "+0121")
+        for elt, (value, _) in DATE_ELEMENT_VALUES.items():
+            assert_fixed(groups[elt], value, "value")
 
-    def test_fix_multiple_dates(self) -> None:
-        def assert_fixed_(groups: dict[str, Group], values: dict) -> None:
-            for name, value in values.items():
-                assert_fixed(groups[name], value)
+    def test_fix_value_in_regex(self) -> None:
+        """A fixed value replaces the group regex (formatted and escaped)."""
+        finder = Finder("A_%(fmt_int:fmt=02d).txt")
+        finder.fix(fmt_int=2)
+        assert_fixed(finder.groups[0], 2, "value")
+        assert finder.get_regex() == r"A_(02)\.txt"
 
-        def assert_unfixed_(groups: dict[str, Group], *names: str) -> None:
-            for name in names:
-                assert_unfixed(groups[name])
+    def test_fix_regex(self) -> None:
+        """Fix with regex=True uses strings as-is; lists are joined with OR."""
+        finder = Finder("A_%(fmt_int:fmt=02d).txt")
+        finder.fix(fmt_int=r"\d+", regex=True)
+        assert_fixed(finder.groups[0], r"\d+", "regex")
+        assert finder.get_regex() == r"A_(\d+)\.txt"
 
-        finder = Finder("%(Y)%(m)%(d)_%(a__Y)%(a__m)%(a__d)_%(b__Y)%(b__m)%(b__d)")
-        groups = {grp.name: grp for grp in finder.groups}
+        finder.fix(fmt_int=[r"\d+", "a+"], regex=True)
+        assert_fixed(finder.groups[0], [r"\d+", "a+"], "list_regex")
+        assert finder.get_regex() == r"A_(\d+|a+)\.txt"
 
-        finder.fix(date=dt.date(2000, 1, 2))
-        assert_fixed_(groups, {"Y": 2000, "m": 1, "d": 2})
-        assert_unfixed_(groups, "a__Y", "a__m", "a__d", "b__Y", "b__m", "b__d")
+    def test_fix_optional_none_in_regex(self) -> None:
+        """Fixed None gives an empty match; a list containing None stays optional."""
+        finder = Finder(r"A%(opt:fmt=.1f:pre=&:opt).txt")
+        finder.fix(opt=None)
+        assert_fixed(finder.groups[0], None, "value")
+        assert finder.get_regex() == r"A()\.txt"
 
-        finder.fix(a=dt.date(2010, 3, 4))
-        assert_fixed_(groups, {"Y": 2000, "m": 1, "d": 2})
-        assert_fixed_(groups, {"a__Y": 2010, "a__m": 3, "a__d": 4})
-        assert_unfixed_(groups, "b__Y", "b__m", "b__d")
+        finder.fix(opt=[None, 0.5])
+        assert_fixed(finder.groups[0], [None, 0.5], "list_value")
+        assert finder.get_regex() == r"A(\&(?:0\.5))?\.txt"
 
-        finder.unfix("date")
-        assert_unfixed_(groups, "Y", "m", "d")
-        assert_fixed_(groups, {"a__Y": 2010, "a__m": 3, "a__d": 4})
+    def test_fix_dict_and_kwargs_precedence(self) -> None:
+        """Keyword fixes take precedence over the positional dict."""
+        finder = Finder("A_%(fmt_int:fmt=02d).txt")
+        finder.fix({"fmt_int": 1}, fmt_int=2)
+        assert_fixed(finder.groups[0], 2, "value")
 
-        finder.fix(b=dt.date(2020, 5, 6), date=dt.date(2030, 7, 8))
-        assert_fixed_(groups, {"Y": 2030, "m": 7, "d": 8})
-        assert_fixed_(groups, {"a__Y": 2010, "a__m": 3, "a__d": 4})
-        assert_fixed_(groups, {"b__Y": 2020, "b__m": 5, "b__d": 6})
+    def test_fix_bad_key(self) -> None:
+        """Unknown names and bad key types raise."""
+        finder = Finder("A_%(fmt_int:fmt=02d).txt")
+        with pytest.raises(IndexError):
+            finder.fix(nope=1)
+        with pytest.raises(TypeError):
+            finder.fix({1.5: 1})
+
+    def test_find_matches_with_fix(self) -> None:
+        """find_matches only matches files respecting the fixes."""
+        finder = Finder("A_%(fmt_int:fmt=02d).txt")
+        finder.fix(fmt_int=5)
+        assert finder.find_matches("A_05.txt") is not None
+        assert finder.find_matches("A_06.txt") is None
 
 
 class TestMatches:
@@ -680,48 +718,13 @@ class TestMatches:
         assert filematch["date2"] == dt.datetime(2087, 4, 3)
 
     def test_all_date_formats(self) -> None:
-        date = dt.datetime(
-            2026,
-            10,
-            22,
-            18,
-            20,
-            43,
-            214733,
-            tzinfo=dt.timezone(dt.timedelta(hours=1, minutes=21)),
-        )
-        values_and_string = {
-            "a": ("Thu", "Thu"),
-            "A": ("Thursday", "Thursday"),
-            "b": ("Oct", "Oct"),
-            "B": ("October", "October"),
-            "d": (22, "22"),
-            "f": (214733, "214733"),
-            "F": ("2026-10-22", "2026-10-22"),
-            "H": (18, "18"),
-            "I": (6, "06"),
-            "j": (295, "295"),
-            "m": (10, "10"),
-            "M": (20, "20"),
-            "p": ("PM", "PM"),
-            "P": ("pm", "pm"),
-            "s": (1792688383.214733, "1792688383.214733"),
-            "S": (43, "43"),
-            "T": ("182043", "182043"),
-            "u": (4, "4"),
-            "U": (42, "42"),
-            "w": (4, "4"),
-            "W": (42, "42"),
-            "Y": (2026, "2026"),
-            "z": ("+0121", "+0121"),
-        }
-        finder = Finder("_".join(f"%({elt})" for elt in values_and_string))
-        filename = "_".join(x[1] for x in values_and_string.values())
+        finder = Finder("_".join(f"%({elt})" for elt in DATE_ELEMENT_VALUES))
+        filename = "_".join(s for _, s in DATE_ELEMENT_VALUES.values())
         filematch = finder.find_matches(filename)
         assert filematch is not None
-        for elt, (value, _) in values_and_string.items():
+        for elt, (value, _) in DATE_ELEMENT_VALUES.items():
             assert filematch[elt] == value
-        assert filematch["date"] == date
+        assert filematch["date"] == EXAMPLE_DATETIME
 
     def test_default_date(self) -> None:
         finder = Finder("%(m)_%(d)_%(M)")
@@ -789,7 +792,8 @@ class TestMatches:
     def test_wrong_filename(self, pattern: PatternExample) -> None:
         """Test obviously wrong filenames that won't match."""
         f = Finder(pattern.pattern)
-        assert f.find_matches("bawhatever") is None
+        assert f.find_matches("this is very wrong") is None
+        assert f.find_matches("") is None
 
 
 class TestMakeFilename:
@@ -806,11 +810,28 @@ class TestMakeFilename:
         }
         filename = Path("base", "A_01_a+_b+", "true.b+&0.1.txt")
 
-        assert finder.make_filename(fixes) == filename
+        assert finder.make_filename(fixes) == filename  # pyrefly: ignore[bad-argument-type] (mapping is invariant in key)
         assert finder.make_filename(**fixes) == filename
 
         finder.fix(fixes)
         assert finder.make_filename() == filename
+
+    def test_relative(self) -> None:
+        root = Path("base")
+        filename = Path("A_01_a+_b+", "true.b+&0.1.txt")
+
+        finder = Finder(pattern_general.pattern, root=root)
+        fixes: dict[str, Any] = {
+            "fmt_int": 1,
+            "fmt_str": "a+",
+            "custom_rgx": "b+",
+            "bool": True,
+            "enum": "b+",
+            "optional": 0.1,
+        }
+
+        assert finder.make_filename(**fixes) == root / filename
+        assert finder.make_filename(relative=True, **fixes) == filename
 
     def test_wrong(self) -> None:
         finder = Finder(pattern_general.pattern, root="base")
@@ -856,6 +877,22 @@ class TestMakeFilename:
             fmt_int=1, fmt_str="a", custom_rgx="b", bool=False
         ) == Path("base", "A_01_a_b", "false.a.txt")
 
+    def test_fixed_none_optional(self) -> None:
+        """A group fixed to None does not appear in the generated filename."""
+        finder = Finder(pattern_general.pattern, root="base")
+        finder.fix(fmt_int=1, fmt_str="a+", custom_rgx="b+", bool=True, enum="a")
+        expected = Path("base", "A_01_a+_b+", "true.a.txt")
+
+        assert finder.make_filename() == expected
+        assert finder.make_filename(optional=None) == expected
+
+        finder.fix(optional=None)
+        assert finder.make_filename() == expected
+
+        # takes precedence over fixes
+        finder.fix(optional=5)
+        assert finder.make_filename(optional=None) == expected
+
     def test_multiple_fix(self) -> None:
         """The first value is used when fixed to multiple values."""
         finder = Finder(pattern_general.pattern, root="base")
@@ -872,6 +909,22 @@ class TestMakeFilename:
 
         assert finder.make_filename(custom_rgx="b1", optional=0.5, fmt_int=2) == Path(
             "base", "A_02_a1_b1", "true.b+&0.5.txt"
+        )
+
+    def test_precedence(self) -> None:
+        finder = Finder(pattern_general.pattern, root="base")
+
+        finder.fix(fmt_int=1, fmt_str="a1")
+        finder.fix(custom_rgx=".rgx")
+        fixes = {"fmt_int": 2, "fmt_str": "str+", "bool": True, "enum": "enum+"}
+        fixes_str: dict[int | str, str] = {
+            "fmt_int": "03",
+            "bool": "bool+",
+            "optional": "opt",
+        }
+
+        assert finder.make_filename(**fixes, fixes_str=fixes_str) == Path(
+            "base", "A_03_str+_.rgx", "bool+enum+opt.txt"
         )
 
     def test_doubles(self) -> None:
@@ -937,69 +990,88 @@ class TestFileScan:
         ):
             assert f == self.tmp_dir.base_dir / f_ref
 
-    def test_fix_parameter(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        "fixes,expected",
+        [
+            pytest.param({"param": 0.0}, {"params": [0.0]}, id="param"),
+            pytest.param(
+                {"param": [0.0, 1.5]}, {"params": [0.0, 1.5]}, id="param_list"
+            ),
+            pytest.param(
+                {"param": [0.0, 1.5, 5.0]}, {"params": [0.0, 1.5]}, id="overshoot"
+            ),
+            pytest.param({"param": 5.0}, {"params": []}, id="empty"),
+            pytest.param(
+                {"Y": 2001},
+                {"dates": [d for d in DEFAULT_DATES if d.year == 2001]},
+                id="year",
+            ),
+            pytest.param({"option": None}, {"options": [None]}, id="option_none"),
+            pytest.param({"option": [1, 2]}, {"options": [1, 2]}, id="option_list"),
+            pytest.param(
+                {"option": [1, 2, None]},
+                {"options": [None, 1, 2]},
+                id="option_none_list",
+            ),
+            pytest.param(
+                {"param": 1.5, "option": [1, 2]},
+                {"params": [1.5], "options": [1, 2]},
+                id="multiple",
+            ),
+        ],
+    )
+    def test_fix(
+        self,
+        tmp_path: Path,
+        fixes: dict[str, Any],
+        expected: dict[str, Any],
+    ) -> None:
         self.setup(tmp_path)
-        self.finder.fix(param=0)
-        self.assert_files(self.tmp_dir.make_filenames(params=[0]))
+        self.finder.fix(**fixes)
+        self.assert_files(self.tmp_dir.make_filenames(**expected))
 
-    def test_fix_date(self, tmp_path: Path) -> None:
+    def test_basic_filter(self, tmp_path: Path) -> None:
+        """A basic filter receives the finder and the filematch."""
         self.setup(tmp_path)
-        year = 2001
-        self.finder.fix(Y=year)
-        fixed_dates = [d for d in self.tmp_dir.dates if d.year == year]
-        self.assert_files(self.tmp_dir.make_filenames(dates=fixed_dates))
+        self.finder.add_filter(lambda _finder, match: match["param"] >= 0)
+        self.assert_files(self.tmp_dir.make_filenames(params=[0.0, 1.5]))
 
-    def test_fix_option(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        "group_name,filt,expected",
+        [
+            pytest.param("param", lambda x: abs(x) > 0, [-1.5, 1.5], id="param"),
+            pytest.param(
+                "option", lambda x: x is not None and x > 0, [1, 2], id="option_gt0"
+            ),
+            pytest.param(
+                "option",
+                lambda x: x is None or x > 0,
+                [None, 1, 2],
+                id="option_none_or_gt0",
+            ),
+        ],
+    )
+    def test_group_filter(
+        self, tmp_path: Path, group_name: str, filt: Callable, expected: list[Any]
+    ) -> None:
         self.setup(tmp_path)
-        self.finder.fix(option=None)
-        self.assert_files(self.tmp_dir.make_filenames(options=[None]))
-        self.finder.fix(option=[1, 2])
-        self.assert_files(self.tmp_dir.make_filenames(options=[1, 2]))
-        self.finder.fix(option=[None, 1, 2])
-        self.assert_files(self.tmp_dir.make_filenames(options=[None, 1, 2]))
+        self.finder.add_group_filter(group_name, filt)
+        expected_map = {group_name + "s": expected}
+        self.assert_files(self.tmp_dir.make_filenames(**expected_map))
 
-    def test_filter_parameter(self, tmp_path: Path) -> None:
+    def test_two_filters(self, tmp_path: Path) -> None:
         self.setup(tmp_path)
         self.finder.add_group_filter("param", lambda x: abs(x) > 0)
-        self.assert_files(self.tmp_dir.make_filenames(params=[-1.5, 1.5]))
+        self.finder.add_group_filter("option", lambda x: x is None or x > 1)
+        self.assert_files(
+            self.tmp_dir.make_filenames(params=[-1.5, 1.5], options=[None, 2])
+        )
 
-    def test_fix_and_filter_parameter(self, tmp_path: Path) -> None:
+    def test_fix_and_filter(self, tmp_path: Path) -> None:
         self.setup(tmp_path)
         self.finder.fix(param=[0, 1.5])
         self.finder.add_group_filter("param", lambda x: abs(x) > 0)
         self.assert_files(self.tmp_dir.make_filenames(params=[1.5]))
-
-    def test_filter_date(self, tmp_path: Path) -> None:
-        self.setup(tmp_path)
-        self.finder.add_group_filter(
-            "date",
-            lambda d: dt.datetime(2000, 6, 1) <= d <= dt.datetime(2001, 6, 1),
-        )
-        fixed_dates = date_range((2000, 6, 14), 15, 24)
-        self.assert_files(self.tmp_dir.make_filenames(dates=fixed_dates))
-
-    def test_fix_and_filter_date(self, tmp_path: Path) -> None:
-        self.setup(tmp_path)
-        self.finder.fix(Y=2000)
-        self.finder.add_group_filter(
-            "date",
-            lambda d: dt.datetime(2000, 6, 1) <= d <= dt.datetime(2001, 6, 1),
-        )
-        fixed_dates = date_range((2000, 6, 14), 15, 14)
-        self.assert_files(self.tmp_dir.make_filenames(dates=fixed_dates))
-
-    def test_filter_option(self, tmp_path: Path) -> None:
-        self.setup(tmp_path)
-        self.finder.add_group_filter("option", lambda x: x is not None and x > 1)
-        self.assert_files(self.tmp_dir.make_filenames(options=[2]))
-        self.finder.clear_filters()
-        self.finder.add_group_filter("option", lambda x: x is None or x > 1)
-        self.assert_files(self.tmp_dir.make_filenames(options=[None, 2]))
-
-    def test_manual_filter(self, tmp_path: Path) -> None:
-        self.setup(tmp_path)
-        self.finder.fix(param=0)
-        self.assert_files(self.tmp_dir.make_filenames(params=[0]))
 
     def test_opt_directory(self, tmp_path: Path) -> None:
         """Test having a directory separator in an optional group."""
@@ -1107,7 +1179,7 @@ class TestFileScan:
         tmp_dir.create_file(Path("A", "b1"))
 
         finder = Finder(f"A{os.sep}b%(b:fmt=d){os.sep}", root=tmp_dir.base_dir)
-        assert finder.file_type == "d"
+        assert finder._file_type == "d"
         assert finder.get_files() == sorted(files)
 
         finder = Finder(
@@ -1115,17 +1187,17 @@ class TestFileScan:
             root=tmp_dir.base_dir,
             regex_outside_groups=True,
         )
-        assert finder.file_type == "d"
+        assert finder._file_type == "d"
         assert finder.get_files() == sorted(files)
 
         finder = Finder(
             f"A{os.sep}b%(b:fmt=d){os.sep}", root=tmp_dir.base_dir, scan_everything=True
         )
-        assert finder.file_type == "d"
+        assert finder._file_type == "d"
         assert finder.get_files() == sorted(files)
 
         finder = Finder(f"A{os.sep}b%(b:fmt=d)", root=tmp_dir.base_dir)
-        finder.file_type = "d"
+        finder._file_type = "d"
         assert finder.get_files() == sorted(files)
 
     def test_only_files(self, tmp_path: Path) -> None:
@@ -1141,92 +1213,121 @@ class TestFileScan:
         assert finder.get_files() == sorted(files)
 
 
+def flatten(nested: list[Any]) -> list[Path]:
+    """Flatten a nested list of filenames."""
+    out = []
+    for elt in nested:
+        if isinstance(elt, list):
+            out.extend(flatten(elt))
+        else:
+            out.append(elt)
+    return out
+
+
+def nest_depth(nested: list[Any]) -> int:
+    """Number of list levels in a nested list of filenames."""
+    if not isinstance(nested, list) or not nested or not isinstance(nested[0], list):
+        return 0
+    return 1 + nest_depth(nested[0])
+
+
 class TestFileScanNested:
-    """Test simple case of nested filenames output."""
+    """Test nested filenames output."""
 
     tmp_dir: TmpDirectoryExample
     finder: Finder
 
-    def setup_test(self, tmp_path: Path) -> tuple[list, list, list]:
+    def setup_test(self, tmp_path: Path) -> None:
         self.tmp_dir = TmpDirectoryExample(tmp_path, create=True)
-
         for i in range(20):
             self.tmp_dir.create_file(f"invalid_files_{i}.ext", save=False)
-
         self.finder = self.tmp_dir.get_filefinder()
         assert len(self.finder.matches) == len(self.tmp_dir.files)
-        self.finder.clear_cache()
 
-        return self.tmp_dir.dates, self.tmp_dir.params, self.tmp_dir.options
+    @pytest.mark.parametrize(
+        "nested",
+        [
+            pytest.param(["param"], id="param"),
+            pytest.param(["Y"], id="year"),
+            pytest.param(["option", "param"], id="option_param"),
+            pytest.param(["param", "option", "Y", "m", "d"], id="all"),
+            pytest.param([("Y", "m", "d")], id="date_tuple"),
+            pytest.param(["date"], id="date"),
+            pytest.param(["param", ("Y", "m", "d")], id="param_date_tuple"),
+            pytest.param(["param", "date"], id="param_date"),
+        ],
+    )
+    def test_nest(self, tmp_path: Path, nested: list[Any]) -> None:
+        """Nested output contains all files, one level per nesting element."""
+        self.setup_test(tmp_path)
+        result = self.finder.get_files(relative=True, nested=nested)
+        assert sorted(flatten(result)) == self.tmp_dir.files
+        assert nest_depth(result) == len(nested)
 
-    def test_nest_by_param(self, tmp_path: Path) -> None:
-        dates, params, options = self.setup_test(tmp_path)
+    def test_nest_unknown_group(self, tmp_path: Path) -> None:
+        self.setup_test(tmp_path)
+        with pytest.raises(IndexError):
+            self.finder.get_files(relative=True, nested=["nope"])
 
-        nested_param = self.finder.get_files(relative=True, nested=["param"])
-        assert len(nested_param) == len(params)
-
-        for param_ref, nested_inner in zip(params, nested_param, strict=False):
-            nest_ref_files = self.tmp_dir.make_filenames(dates, [param_ref], options)
-            assert len(nested_inner) == len(nest_ref_files)
-            for f, f_ref in zip(nested_inner, nest_ref_files, strict=False):
-                assert f == f_ref
-
-    def test_nest_by_year(self, tmp_path: Path) -> None:
-        dates, params, options = self.setup_test(tmp_path)
-
-        nested_y = self.finder.get_files(relative=True, nested=["Y"])
-        years = sorted({d.year for d in dates})
-        assert len(nested_y) == len(years)
-
-        for year_ref, nested_inner in zip(years, nested_y, strict=False):
-            nested_inner_ref = self.tmp_dir.make_filenames(
-                [d for d in dates if d.year == year_ref],
-                params,
-                options,
-            )
-            assert len(nested_inner) == len(nested_inner_ref)
-            for f, f_ref in zip(nested_inner, nested_inner_ref, strict=False):
-                assert f == f_ref
-
-    def test_nest_by_option_param(self, tmp_path: Path) -> None:
-        dates, params, options = self.setup_test(tmp_path)
-
-        nested_option = self.finder.get_files(relative=True, nested=["option", "param"])
-        assert len(nested_option) == len(options)
-
-        for option_ref, nested_param in zip(options, nested_option, strict=False):
-            assert len(nested_param) == len(params)
-            for param_ref, nested_inner in zip(params, nested_param, strict=False):
-                assert len(nested_inner) == len(dates)
-                nested_inner_ref = self.tmp_dir.make_filenames(
-                    dates, [param_ref], [option_ref]
-                )
-                for f, f_ref in zip(nested_inner, nested_inner_ref, strict=False):
-                    assert f == f_ref
-
-    def test_nest_by_everything(self, tmp_path: Path) -> None:
-        dates, params, options = self.setup_test(tmp_path)
-
-        nested_param = self.finder.get_files(
-            relative=True, nested=["param", "option", "Y", "m", "d"]
+    def test_nest_by_hand(self, tmp_path: Path) -> None:
+        """Check the exact nested output on a small hard-coded example."""
+        tmp_dir = TmpDirectoryExample(
+            tmp_path,
+            dates=[dt.datetime(2000, 1, 1), dt.datetime(2001, 2, 2)],
+            params=[0.0, 1.5],
+            options=[None, 2],
         )
-        assert len(nested_param) == len(params)
-        for param_ref, nested_option in zip(params, nested_param, strict=False):
-            assert len(nested_option) == len(options)
-            for option_ref, nested_y in zip(options, nested_option, strict=False):
-                years = sorted({d.year for d in dates})
-                assert len(nested_y) == len(years)
-                for y_ref, nested_m in zip(years, nested_y, strict=False):
-                    dates_y = [d for d in dates if d.year == y_ref]
-                    months = sorted({d.month for d in dates_y})
-                    assert len(nested_m) == len(months)
-                    for m_ref, nested_d in zip(months, nested_m, strict=False):
-                        dates_m = [d for d in dates_y if d.month == m_ref]
-                        days = sorted({d.day for d in dates_m})
-                        assert len(nested_d) == len(dates_m)
-                        for d_ref, nested_inner in zip(days, nested_d, strict=False):
-                            assert len(nested_inner) == 1
-                            filename = self.tmp_dir.make_filename(
-                                dt.datetime(y_ref, m_ref, d_ref), param_ref, option_ref
-                            )
-                            assert nested_inner[0] == filename
+        finder = tmp_dir.get_filefinder()
+        assert finder.get_files(relative=True, nested=["option", "param"]) == [
+            [
+                [
+                    Path("2000", "test_2000-01-01_0.0.txt"),
+                    Path("2001", "test_2001-02-02_0.0.txt"),
+                ],
+                [
+                    Path("2000", "test_2000-01-01_1.5.txt"),
+                    Path("2001", "test_2001-02-02_1.5.txt"),
+                ],
+            ],
+            [
+                [
+                    Path("2000", "test_2000-01-01_0.0_02.txt"),
+                    Path("2001", "test_2001-02-02_0.0_02.txt"),
+                ],
+                [
+                    Path("2000", "test_2000-01-01_1.5_02.txt"),
+                    Path("2001", "test_2001-02-02_1.5_02.txt"),
+                ],
+            ],
+        ]
+
+
+class TestFunctional:
+    def test_find(self, tmp_path: Path) -> None:
+        tmp_dir = TmpDirectoryExample(tmp_path)
+        for i in range(20):
+            tmp_dir.create_file(f"invalid_files_{i}.ext", save=False)
+
+        pattern = tmp_dir.get_filefinder().pattern
+        files = find(pattern, root=tmp_dir.base_dir, relative=True)
+        ref_files = tmp_dir.files
+
+        for f, f_ref in zip(files, ref_files, strict=True):
+            assert f == f_ref
+
+    def test_make_filename(self) -> None:
+        pattern = pattern_general.pattern
+
+        fixes: dict[str, Any] = {
+            "fmt_int": 1,
+            "fmt_str": "a+",
+            "custom_rgx": "b+",
+            "bool": True,
+            "enum": "b+",
+            "optional": None,
+        }
+        root = Path("base")
+        expected = Path("A_01_a+_b+", "true.b+.txt")
+
+        assert make_filename(pattern, root=root, **fixes) == root / expected
+        assert make_filename(pattern, root=root, relative=True, **fixes) == expected

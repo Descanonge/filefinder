@@ -44,6 +44,103 @@ def _handle_walk_error(exc: OSError) -> None:
     warnings.warn(str(exc), stacklevel=1)
 
 
+def find(
+    pattern: str,
+    *,
+    root: str | Path | None = None,
+    relative: bool = False,
+    regex_outside_groups: bool = False,
+    scan_everything: bool = False,
+    follow_symlinks: bool = False,
+    group_delimiters: tuple[str, str, str] | None = None,
+    file_type: str = "fd",
+    **fixes: Any,
+) -> list[Path]:
+    """Find files corresponding to pattern.
+
+    This is a functional version of :class:`Finder`.
+
+    Parameters
+    ----------
+    pattern:
+        The filename pattern. See :doc:`/pattern` for details.
+    root:
+        The root directory of the filetree where all files can be found. If not
+        supplied, the current working directory will be used.
+    relative:
+        If True, filenames are returned relative to the root directory. If not, paths
+        are absolute (default).
+    regex_outside_groups:
+        If True, characters outside of groups are considered as valid regex (and
+        not escaped). Default is False.
+    scan_everything:
+        If True, look into all sub-directories up to a depth of :attr:`MAX_SCAN_DEPTH`.
+        This is appropriate if the pattern contains optional sub-directories. If False
+        (default), only explore sub-directories that match the corresponding part of the
+        regular expression. See :ref:`directories-in-pattern`.
+    follow_symlinks:
+        If True, follow symbolic links pointing to directories when scanning for files.
+    group_delimiters:
+        Tuple of (prefix, start characters, end characters) that defines how groups are
+        delimited in the pattern. Start and end character must be balanced within the
+        group. Prefix can be empty. If None, the default ``%()`` is used.
+    file_type:
+        Restrict types of files scanned. All types present in this string will be
+        scanned for:
+
+        - ``"f"``: regular file
+        - ``"d"``: directory
+
+        Is automatically set to ``"d"`` (only directories) if the pattern ends in a
+        folder separator.
+    fixes:
+        Fix to apply. See :ref:`fixing`.
+    """
+    finder = Finder(
+        pattern,
+        root=root,
+        regex_outside_groups=regex_outside_groups,
+        scan_everything=scan_everything,
+        follow_symlinks=follow_symlinks,
+        group_delimiters=group_delimiters,
+        file_type=file_type,
+    )
+    finder.fix(**fixes)
+    return finder.get_files(relative=relative)
+
+
+def make_filename(
+    pattern: str,
+    *,
+    root: str | Path | None = None,
+    relative: bool = False,
+    group_delimiters: tuple[str, str, str] | None = None,
+    fixes_str: Mapping[GroupKey, str] | None = None,
+    **fixes: Any,
+) -> Path:
+    """Find files corresponding to pattern.
+
+    This is a functional version of :meth:`Finder.make_filename`.
+
+    Parameters
+    ----------
+    pattern:
+        The filename pattern. See :doc:`/pattern` for details.
+    root:
+        The root directory of the filetree where all files can be found. If not
+        supplied, the current working directory will be used.
+    relative:
+        If True, filename is returned relative to the root directory. If not, paths are
+        absolute (default).
+    fixes_str:
+        Fix to apply, as unformatted strings.
+    fixes:
+        Fix to apply. See :ref:`fixing`.
+    """
+    finder = Finder(pattern, root=root, group_delimiters=group_delimiters)
+    return finder.make_filename(relative=relative, fixes_str=fixes_str, **fixes)
+
+
 class Finder:
     """Find files using a filename pattern.
 

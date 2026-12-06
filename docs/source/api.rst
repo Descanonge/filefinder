@@ -9,7 +9,9 @@ API References
    :nosignatures:
 
    finder.Finder
+   finder.find
    dates.make_date_groups
+   finder.make_filename
 
 .. rubric:: Submodules
 .. autosummary::

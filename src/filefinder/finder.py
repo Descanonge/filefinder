@@ -727,8 +727,11 @@ class Finder:
         # Fixes passed as arguments (to be formatted)
         for key, value in fixes.items():
             for i in get_groups_indices(self.groups, key):
-                group = self.groups[i]
-                fixed_strings[i] = group.add_presuffix(group.format(value))
+                if value is None:
+                    fixed_strings[i] = ""
+                else:
+                    group = self.groups[i]
+                    fixed_strings[i] = group.add_presuffix(group.format(value))
 
         # Fixes passed (to be kept as-is)
         for key, value in fixes_str.items():

@@ -1,7 +1,6 @@
 """Test group features."""
 
 import datetime as dt
-import re
 from typing import Any
 
 import pytest

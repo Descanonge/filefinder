@@ -751,7 +751,7 @@ class Finder:
         ]
         return FileMatch(self.root, filename, match_list)
 
-    def make_filename(
+    def make_filename(  # noqa: PLR0912
         self,
         fixes: Mapping[GroupKey, Any] | None = None,
         *,
@@ -787,16 +787,29 @@ class Finder:
         KeyError
             Some group has no fixed value.
         """
+
+        def format_fixed(group: Group) -> str | None:
+            if group._fix is None:
+                return "" if group.optional else None
+
+            kind, value = group._fix
+            if kind.startswith("list_"):
+                value = value[0]
+            if kind.endswith("regex"):
+                return value
+
+            if group.optional and value is None:
+                return ""
+            return group.add_presuffix(group.format(value))
+
         if self.regex_outside_groups:
             raise ValueError(
                 "Cannot generate a valid filename if regex "
                 "is present outside groups (`regex_outside_groups=True`)."
             )
 
-        if fixes is None:
-            fixes = {}
-        fixes = dict(fixes) | kw_fixes
-
+        fixes = dict(fixes) if fixes is not None else {}
+        fixes |= kw_fixes
         if fixes_str is None:
             fixes_str = {}
 
@@ -804,22 +817,7 @@ class Finder:
         fixed_strings: list[str | None] = []
         # Start by fixed groups
         for group in self.groups:
-            if group._fix is not None:
-                kind, value = group._fix
-                if kind.startswith("list_"):
-                    value = value[0]
-                if kind.endswith("value"):
-                    if group.optional and value is None:
-                        value = ""
-                    else:
-                        value = group.add_presuffix(group.format(value))
-                fixed_strings.append(value)
-
-            elif group.optional:
-                fixed_strings.append("")
-
-            else:
-                fixed_strings.append(None)
+            fixed_strings.append(format_fixed(group))
 
         # Fixes passed as arguments (to be formatted)
         for key, value in fixes.items():

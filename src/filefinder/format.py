@@ -170,7 +170,8 @@ class FormatString(FormatAbstract):
         m = re.fullmatch(pattern, s)
         if m is None:
             raise ValueError(
-                f"Error parsing '{s}' with format '{self.format_string}' and pattern '{pattern}'"
+                f"Error parsing '{s}' with format '{self.format_string}' and "
+                f"pattern '{pattern}'."
             )
         return m.group(1)
 
@@ -227,7 +228,8 @@ class FormatNumberAbstract(FormatAbstract):
         m = re.fullmatch(pattern, s)
         if m is None:
             raise ValueError(
-                f"Error parsing '{s}' with format '{self.format_string}' and pattern '{pattern}'"
+                f"Error parsing '{s}' with format '{self.format_string}' and "
+                f"pattern '{pattern}'."
             )
         # join all capturing groups (sign, number)
         s = "".join(m.groups(""))

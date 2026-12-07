@@ -11,7 +11,7 @@ from hypothesis import example
 from filefinder.dates import DateElement
 from filefinder.group import Group, GroupSpecs
 
-from . import Drawer, form, text
+from . import Drawer, text
 from .format_generation import FormatSpecs, StFormat
 
 
@@ -114,9 +114,6 @@ class GroupSpecsDrawn:
             return self.fmt_struct.get_value_strategy()
         # Default is s format
         return FormatSpecs(kind="s").get_value_strategy()
-        raise RuntimeError(
-            "Group definition should contain at least bool, enum, or fmt."
-        )
 
 
 @dataclass

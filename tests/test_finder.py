@@ -235,7 +235,7 @@ class TestCreation:
         finder = Finder(pattern.pattern)
         assert set(finder.file_type) == {"f", "d"}
 
-        finder = Finder(pattern.pattern + "/")
+        finder = Finder(pattern.pattern + os.sep)
         assert finder.file_type == "d"
 
     @pytest.mark.parametrize("pattern", pattern_examples)

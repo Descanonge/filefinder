@@ -72,11 +72,11 @@ datetime object.
 
 
 More elements can added or replaced easily: any subclass that defines a :attr:`~.DateElement.key` attribute will be
-registered in :attr:`~.DateElement.ELEMENTS` and be available with
-:meth:`.DateElement.get`. It will automatically be used in group definition and
+registered in :attr:`~.DateElements` and be available with
+:meth:`.DateElements.get`. It will automatically be used in group definition and
 date parsing.
 Existing date elements objects can also be directly modified. For instance to
-change the default regex: ``DateElement.get("Y").regex = ...``
+change the default regex: ``DateElements.get("Y").regex = ...``
 
 .. _date-parsing:
 

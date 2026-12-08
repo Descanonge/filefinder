@@ -5,15 +5,15 @@ from pathlib import Path
 
 from tabulate import tabulate  # type: ignore
 
-from filefinder.dates import DateElement
+from filefinder.dates import DateElements
 
 
 def main(outfile: Path) -> None:  # noqa: D103
     table = [["Name", "Element", "Regex", "Format"]]
 
-    keys = sorted(DateElement.registered(), key=lambda x: (x.upper(), x[0].isupper()))
+    keys = sorted(DateElements.registered(), key=lambda x: (x.upper(), x[0].isupper()))
     for key in keys:
-        elt = DateElement.get(key)
+        elt = DateElements.get(key)
 
         regex = elt.regex
         regex = regex.replace("(?:", "(")

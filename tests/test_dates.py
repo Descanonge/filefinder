@@ -10,7 +10,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from lib import Drawer
 
-from filefinder.date_elements import DateElement, datetime_to_str, datetime_to_value
+from filefinder.date_elements import DateElements, datetime_to_str, datetime_to_value
 from filefinder.dates import DateParser, make_date_groups
 from filefinder.group import Group
 from filefinder.matches import GroupMatch
@@ -90,8 +90,8 @@ class TestDatetimeToStr:
         with pytest.raises(KeyError):
             datetime_to_str(dt.datetime(2000, 1, 1), "NOT_A_KEY")
 
-        for elt in DateElement.ELEMENTS.values():
-            if elt.is_time:
+        for elt in DateElements.ELEMENTS.values():
+            if elt.is_time():
                 with pytest.raises(TypeError):
                     elt.datetime_to_str(dt.date(2000, 1, 1))
 
@@ -139,8 +139,8 @@ class TestDatetimeToValue:
         with pytest.raises(KeyError):
             datetime_to_value(dt.datetime(2000, 1, 1), "NOT_A_KEY")
 
-        for elt in DateElement.ELEMENTS.values():
-            if elt.is_time:
+        for elt in DateElements.ELEMENTS.values():
+            if elt.is_time():
                 with pytest.raises(TypeError):
                     elt.datetime_to_value(dt.date(2000, 1, 1))
 
@@ -185,7 +185,7 @@ class TestDatetimeToValue:
 class TestDateParser:
     @given(date=st.dates())
     def test_prepare_F(self, date: dt.date) -> None:  # noqa: N802
-        elt = DateElement.get("F")
+        elt = DateElements.get("F")
         s = elt.datetime_to_str(date)
 
         elements = {
@@ -197,7 +197,7 @@ class TestDateParser:
 
     @given(date=st.dates())
     def test_prepare_x(self, date: dt.date) -> None:
-        elt = DateElement.get("x")
+        elt = DateElements.get("x")
         s = elt.datetime_to_str(date)
 
         elements = {
@@ -209,7 +209,7 @@ class TestDateParser:
 
     @given(time=st.times())
     def test_prepare_T(self, time: dt.time) -> None:  # noqa: N802
-        elt = DateElement.get("T")
+        elt = DateElements.get("T")
         s = f"{time.hour:02d}{time.minute:02d}{time.second:02d}"
 
         elements = {
@@ -221,7 +221,7 @@ class TestDateParser:
 
     @given(s=st.sampled_from(["am", "pm"]))
     def test_prepare_P(self, s: str) -> None:  # noqa: N802
-        elt = DateElement.get("P")
+        elt = DateElements.get("P")
 
         elements = {"p": s.upper()}
         assert elt.prepare(s) == elements
@@ -364,7 +364,7 @@ class TestDateParser:
         ),
         default_date=st.datetimes(timezones=st.one_of(st.none(), st_tzinfo())),
         elements=st.lists(
-            st.sampled_from(list(DateElement.ELEMENTS.keys())), min_size=1
+            st.sampled_from(list(DateElements.ELEMENTS.keys())), min_size=1
         ),
     )
     def test_parse_with_default(
@@ -409,7 +409,7 @@ class TestDateParser:
             ]
         }
 
-        for attr in DateElement.all_contains(elements):
+        for attr in DateElements.all_contains(elements):
             date_ref_elements[attr] = getattr(date, attr)
 
         # Combination of date and default_date could result in `day` being outside of

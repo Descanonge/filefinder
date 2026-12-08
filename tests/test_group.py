@@ -15,7 +15,7 @@ from lib.group_generation import (
     examples,
 )
 
-from filefinder.date_elements import DateElement
+from filefinder.date_elements import DateElements
 from filefinder.group import (
     BoolGroup,
     DateGroup,
@@ -200,13 +200,13 @@ class TestGroupFromString:
         grp = Group.from_string(definition)
         assert isinstance(grp, DateGroup)
         assert grp.date_name == date_name
-        assert grp.date_element is DateElement.get(element_key)
+        assert grp.date_element is DateElements.get(element_key)
         # defaults come from the date element unless overridden
         assert grp.regex == expected_rgx
         assert grp.format_obj.format_string == expected_fmt
 
     def test_all_registered_date_elements(self) -> None:
-        for element in DateElement.ELEMENTS.values():
+        for element in DateElements.ELEMENTS.values():
             grp = Group.from_string(element.key)
             assert isinstance(grp, DateGroup)
             assert grp.date_name == "date"
@@ -363,7 +363,7 @@ class TestRegex:
         assert Group.from_string(definition).get_regex() == expected_rgx
 
     def test_dates(self) -> None:
-        for elt in DateElement.ELEMENTS.values():
+        for elt in DateElements.ELEMENTS.values():
             grp = Group.from_string(elt.key)
             assert grp.get_regex() == f"({elt.regex})"
 

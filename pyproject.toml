@@ -90,6 +90,7 @@ select = [
     'UP',   # pyupgrade
     'RUF',  # ruff
 ]
+extend-select = ["D417"]
 
 ignore = [
        'DTZ',  # datetime tz info
@@ -98,7 +99,6 @@ ignore = [
        'D105', # missing docstring for magical method
        'D204', # one blank line after class
        'D213', # multiline docstring start at 2nd line
-       'D417', # not all parameters need doc
        'PLR2004',  # magic values
        'PLR6301',  # no self use
        'SIM108', # ternary if operator

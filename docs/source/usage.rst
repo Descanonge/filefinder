@@ -35,6 +35,13 @@ follow the structure ``depth_[depth]/[year]/variable_[year]-[month]-[day].nc``::
 
     Details on how to deal with dates are available at: :doc:`handling_dates`.
 
+.. tip::
+
+    Scanning files and generating filenames is possible through quick functions
+    :func:`~.finder.find` and :func:`~.finder.make_filename` (which are thin
+    wrappers around the more complete class-based approach presented in this
+    documentation).
+
 .. _cache:
 
 Cache

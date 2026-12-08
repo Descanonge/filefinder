@@ -8,8 +8,8 @@ The pattern specifies the structure of the filenames relative to the root
 directory. Parts that vary from file to file are indicated by **groups**,
 enclosed by parenthesis and preceded by '%'.
 
-Each group definition starts with a :ref:`name<name>`, and is then followed by
-multiple optional properties, separated by colons (in no particular order):
+Each group definition starts with a name, and is then followed by multiple
+optional properties, separated by colons (in no particular order):
 
 
 .. table::
@@ -125,19 +125,19 @@ Date groups
 Date groups are format groups that correspond to a specific **date element**
 (year, month, hour, etc). Multiple date groups with the same **date name** can
 be managed as a single pseudo-group.
-A group is considered a date group depending on its name, namely if:
+A group is considered a date group depending on its name, either if:
 
 - the name is of the form ``<date name>__<date element>`` (double underscore)
-- the name is a registered date element (then date name is "date")
+- or the name is a registered date element (then date name is "date")
 
-Date groups can be fixed with a :mod`datetime` object: the group will extract
-the correct value from the object, and format using the group's ``fmt``.
+Date groups can be fixed with a :mod:`datetime` object: the group will extract
+the correct value from the object, and format it using the group's ``fmt``.
 
 If unspecified, the format string ``fmt`` and regular expression ``rgx`` will be
 taken from a list of defaults (see :ref:`date-elements`). Otherwise it will
 behave like a format group (*ie* giving ``fmt`` will generate a regular
-expression unless overridden). There is no guarantee that date parsing will work
-when using a custom format or regular expression
+expression unless overridden). There is no guarantee that the date parsing will
+work when using a custom format or regular expression
 
 See :doc:`handling_dates` for details.
 
@@ -200,7 +200,14 @@ It essentially appends ``?`` to the group regular expression.
 
 For instance, ``A%(param:fmt=d:opt).txt`` would match "A.txt" and "A0.txt".
 If the group is not present, the parsed value will be `None`. When fixed to
-the value `None`, this will only match files without the group (*ie* "A.txt")
+the value `None`, this will only match files without the group (*ie* "A.txt").
+When fixed to multiple values, if (and only if) the values contain None, the
+group stays optional, for instance::
+
+    >>> finder = Finder("A%(param:fmt=02d:opt).txt")
+    >>> finder.fix(param=[1, 2, None])
+    >>> finder.get_regex()
+    "A(01|02)?\.txt"
 
 An optional group does not have to be fixed when :ref:`generating a
 filename<generate-filenames>`.

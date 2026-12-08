@@ -74,10 +74,11 @@ def find(
         If True, characters outside of groups are considered as valid regex (and
         not escaped). Default is False.
     scan_everything:
-        If True, look into all sub-directories up to a depth of :attr:`MAX_SCAN_DEPTH`.
-        This is appropriate if the pattern contains optional sub-directories. If False
-        (default), only explore sub-directories that match the corresponding part of the
-        regular expression. See :ref:`directories-in-pattern`.
+        If True, look into all sub-directories up to a depth of
+        :attr:`Finder.MAX_SCAN_DEPTH`. This is appropriate if the pattern contains
+        optional sub-directories. If False (default), only explore sub-directories that
+        match the corresponding part of the regular expression. See
+        :ref:`directories-in-pattern`.
     follow_symlinks:
         If True, follow symbolic links pointing to directories when scanning for files.
     group_delimiters:
@@ -86,7 +87,7 @@ def find(
         group. Prefix can be empty. If None, the default ``%()`` is used.
     file_type:
         Restrict types of files scanned. All types present in this string will be
-        scanned for:
+        scanned for.
 
         - ``"f"``: regular file
         - ``"d"``: directory
@@ -132,6 +133,10 @@ def make_filename(
     relative:
         If True, filename is returned relative to the root directory. If not, paths are
         absolute (default).
+    group_delimiters:
+        Tuple of (prefix, start characters, end characters) that defines how groups are
+        delimited in the pattern. Start and end character must be balanced within the
+        group. Prefix can be empty. If None, the default ``%()`` is used.
     fixes_str:
         Fix to apply, as unformatted strings.
     fixes:
@@ -161,14 +166,13 @@ class Finder:
         regular expression. See :ref:`directories-in-pattern`.
     follow_symlinks:
         If True, follow symbolic links pointing to directories when scanning for files.
-        This may lead to infinite recursion.
     group_delimiters:
         Tuple of (prefix, start characters, end characters) that defines how groups are
         delimited in the pattern. Start and end character must be balanced within the
         group. Prefix can be empty. If None, the default ``%()`` is used.
     file_type:
         Restrict types of files scanned. All types present in this string will be
-        scanned for:
+        scanned for.
 
         - ``"f"``: regular file
         - ``"d"``: directory
@@ -401,7 +405,8 @@ class Finder:
         ----------
         fixed
             If True, only return names of groups with a fixed value. If False, return
-            only those without a fixed value. If None (default), return for all groups.
+            only those without a fixed value. If None (default), return names of all
+            groups.
         """
         groups = self.groups
         if fixed is not None:
@@ -449,11 +454,6 @@ class Finder:
             If not None, return nested list of filenames with each level
             corresponding to a group, or set of group. Last set in the list
             is at the innermost level. See :ref:`retrieve-files` for details.
-
-        Raises
-        ------
-        KeyError
-            A group name in `nested` is not found in the pattern.
         """
 
         def extract_files(matches: Sequence[FileMatch]) -> list[Path]:
@@ -514,9 +514,10 @@ class Finder:
 
         Groups are selected with either their index in the pattern (starts at 0), or
         their name. If multiple groups share the same name, they are all fixed to the
-        same value.
+        same value. Multiple date groups with the same date name can be fixed with a
+        datetime object, see :doc:`/handling_dates`.
 
-        Fix value types depend on the group type:
+        Fixes value types depend on the group type:
 
         * *format group:* any value corresponding to the format (int for 'd' formats,
            str for 's' formats, etc.)
@@ -535,7 +536,7 @@ class Finder:
         Parameters
         ----------
         fixes:
-            Dictionnary of `{group key: value}`.
+            Dictionnary of ``{group key: value}``.
         regex:
             If True, fix values are string used as-is as regular expression (not
             formatted, not escaped).
@@ -596,7 +597,6 @@ class Finder:
             otherwise.
         kwargs
             Will be passed to the function when executed.
-
         """
         filt = self.filters.add(func, **kwargs)
 
@@ -620,7 +620,7 @@ class Finder:
 
         Parameters
         ----------
-        key:
+        key
             Can be the index of a group in the pattern (starts at 0), or the name of a
             group. If multiple groups share the same name, values from all groups will
             be tested successively. If it is the name of a date pseudo-group, the
@@ -704,27 +704,25 @@ class Finder:
     ) -> FileMatch | None:
         """Find matches for a given filename.
 
-        Apply regex to `filename` and return the results as a
-        :class:`~.matches.FileMatch` object. Fixed values are applied as normal. Filters
-        are *not* applied.
+        Apply regex to `filename` and return the results as a :class:`.FileMatch`
+        object. Fixed values are applied as normal. Filters are *not* applied.
 
         Parameters
         ----------
-        filename:
+        filename
             Filename to retrieve matches from.
-        relative:
+        relative
             True if the filename is relative to the finder root directory
             (default). If False, the filename is made relative before being
             matched.
-        pattern:
+        pattern
             Regex pattern to match the filename against (compiled or not). If left to
             None, it is automatically generated.
 
         Returns
         -------
         matches
-            A :class:`~.matches.FileMatch` object, or None if the filename did not
-            match.
+            A :class:`.FileMatch` object, or None if the filename did not match.
         """
         filename = _to_path(filename)
         if not relative:
@@ -761,31 +759,32 @@ class Finder:
     ) -> Path:
         """Create a filename by supplying values for all groups.
 
-        Replace groups with provided values.
-        All groups must be either be fixed or given a value via arguments, except for
-        optional groups.
+        Replace groups with provided values. All groups must be either be fixed or given
+        a value via arguments, except for optional groups.
 
         Only works if :attr:`regex_outside_groups` is set to False (default).
 
         Parameters
         ----------
-        fixes:
-            A mapping of fixes (group name or index: value). For details, see
-            :func:`fix`. Will (temporarily) override a previously fixed value. If fix is
-            a list, first item will be used.
-        relative:
+        fixes
+            A mapping of fixes ``{group key: value}``. For details, see :func:`fix`.
+            Will (temporarily) override a previously fixed value. If fix is a list,
+            first item will be used.
+        relative
             If the filename should be relative to the finder root directory.
             Default is False.
-        fixes_str:
+        fixes_str
             A mapping of fixes that will be taken as-is, without any formatting. Takes
-            precedence other fixes arguments.
-        kw_fixes:
+            precedence over other fixes arguments.
+        kw_fixes
             Same as `fixes`. Takes precedence over it.
 
         Raises
         ------
+        ValueError
+            If ``regex_outside_groups`` is True.
         KeyError
-            Some group has no fixed value.
+            If a group is missing a fix value.
         """
 
         def format_fixed(group: Group) -> str | None:
@@ -871,13 +870,16 @@ class Finder:
     def _find_groups(self, pattern: str) -> list[tuple[str, int, int]]:
         """Find the groups within the pattern and their corresponding string indices.
 
-        Return for each group, in order of appearance in the pattern, a tuple of the
-        string specification of the group, without delimiters and indices of the first
-        and last characters of the group (including delimiters).
-
         This implementation finds the matching pair defined by the attribute
         :attr:`_group_delimiters`. If a group opening is found without an ending it will
         raise.
+
+        Returns
+        -------
+        groups
+            Return for each group, in order of appearance in the pattern, a tuple of the
+            string specification of the group (without delimiters) and indices of the
+            first and last characters of the group (including delimiters).
         """
         grp_prefix, grp_start, grp_end = self.group_delimiters
         pattern_starts = re.escape(f"{grp_prefix}{grp_start}")
@@ -917,7 +919,7 @@ class Finder:
         return output
 
     def get_regex_subdirs(self) -> list[str]:
-        """Return regexes for each sub-directory.
+        """Return regular expressions for each sub-directory.
 
         Only split outside of groups, path separator in group regexes are kept.
         """
@@ -942,7 +944,7 @@ class Finder:
         return re.escape(os.sep).join(regex_subdirs)
 
     def get_regex(self) -> str:
-        """Return regex."""
+        """Return Finder regular expression."""
         return self._join_regex_subdirs(self.get_regex_subdirs())
 
     def find_files(self) -> None:
@@ -1102,14 +1104,10 @@ class Finder:
         key
             Can be group index or name.
 
-        Returns
-        -------
-        List of groups corresponding to key.
-
         Raises
         ------
         IndexError
-            No group found for key.
+            No group found for key (out of range or unknown name).
         TypeError
             Key type is not valid.
         """

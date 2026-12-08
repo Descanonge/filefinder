@@ -3,17 +3,18 @@ Handling dates
 --------------
 
 When working with dates, it is necessary to deal with multiple individual
-elements: year, month, day, etc. The package tries to make this easier by
-allowing to refer to multiple elements as a single pseudo-group.
+elements: year, month, day, etc. The package makes this easier by allowing to
+specify quickly date elements in the pattern and allowing to refer to multiple
+elements as a single pseudo-group.
 
 Date groups
 ===========
 
 When creating groups from a pattern, FileFinder may consider some groups as
-corresponding to a specific **date element** depending on their name, namely if:
+corresponding to a specific **date element** depending on their name, either if:
 
 - the name is of the form ``<date name>__<date element>`` (double underscore)
-- the name is a registered date element (then date name is "date")
+- or the name is a registered date element (then date name is "date")
 
 The date element will dictate the regex and format string used for that group
 (unless overridden by the :ref:`fmt<fmt>` and :ref:`rgx<rgx>` properties).
@@ -25,7 +26,7 @@ For instance when fixing::
     # is equivalent to
     finder.fix(Y=2000, m=1, d=1)
 
-    finder = Finder("%(start:Y)-%(start:m)-%(start:d).txt")
+    finder = Finder("%(start__Y)-%(start__m)-%(start__d).txt")
     finder.fix(start=datetime(2000, 1, 1))
     # is equivalent to
     finder.fix(start__Y=2000, start__m=1, start__d=1)
@@ -45,19 +46,26 @@ For instance when fixing::
 Date elements
 =============
 
-FileFinder defines a number of available date elements that mostly follow the
+FileFinder defines a number of available date elements that *mostly* follow the
 specification of :ref:`strftime-strptime-behavior` and `strftime
-<https://linux.die.net/man/3/strftime>`__. In particular ``F``, ``T``, and ``x``
-are different from strftime definitions.
+<https://linux.die.net/man/3/strftime>`__.
 
-.. include:: _date_elements_table.rst
+.. table::
+   :widths: 5 30 20 5
+
+   .. include:: _date_elements_table.rst
+
+.. warning::
+
+   In FileFinder, ``T`` does not have colons separators ``:``, and ``x`` does
+   not follow the current locale format.
 
 .. rubric:: Implementation and extension
 
-Date elements are defined by a subclass of :class:`.DateElement` that define
-their name, default regex, format, and some other information. In particular,
-:meth:`.DateElement.datetime_to_value` extracts the element value from a
-datetime object.
+Each date element is defined as a subclass of :class:`.DateElement` that defines
+their name, default regex, format, and some methods that are used when parsing.
+In particular, :meth:`.DateElement.datetime_to_value` extracts the element value
+from a datetime object.
 
 .. warning::
 
@@ -71,10 +79,10 @@ datetime object.
    wrappers around those methods.
 
 
-More elements can added or replaced easily: any subclass that defines a :attr:`~.DateElement.key` attribute will be
-registered in :attr:`~.DateElements` and be available with
-:meth:`.DateElements.get`. It will automatically be used in group definition and
-date parsing.
+More elements can be added or replaced easily: any subclass that defines a
+:attr:`~.DateElement.key` attribute will be stored in the
+:class:`~.DateElements` registry. They will automatically be available in group
+definition and date parsing.
 Existing date elements objects can also be directly modified. For instance to
 change the default regex: ``DateElements.get("Y").regex = ...``
 
@@ -86,17 +94,17 @@ Date parsing
 FileFinder can create :class:`~datetime.datetime` objects from matches
 corresponding to date groups. For instance::
 
-    finder = Finder("%(Y)_%(m)_%(d).txt")
-    filename = "2026_11_20.txt"
-    matches = finder.find_matches(filename)
-    matches["date"]  # a datetime object
+    >>> finder = Finder("%(Y)_%(m)_%(d).txt")
+    >>> filematch = finder.find_matches("2026_11_20.txt")
+    >>> filematch["date"]
+    datetime.datetime(2026, 11, 20, 0, 0)
 
 Or when scanning from disk::
 
-    matches = finder.matches[0]
-    matches["date"]
+    filematch = finder.matches[0]
+    filematch["date"]
 
-The parsing is managed by :class:`.DateParser` that essentially prepares
+The parsing is managed by :class:`.DateParser`, that essentially prepares
 elements before sending them to :meth:`datetime.datetime.strptime`. Some
 elements may not be available on all platforms, see
 :ref:`strftime-strptime-behavior`.
@@ -117,15 +125,16 @@ is undefined behavior).
 Default date
 ++++++++++++
 
-The filename may be missing information to fully reconstruct the date. Missing
-information can be specified with the ``default_date`` argument.
-It can be:
+The filename may be missing information to fully reconstruct the date. For
+instance the filename may only contain the month and day, but you may know the
+value of the year. Missing information can be specified with the
+``default_date`` argument. It can be:
 
 - a datetime object from which will be extracted elements ``Ymd`` for a :class:`~.datetime.date` and ``YmdHMSf`` for a :class:`~.datetime.datetime`.
-  If the object is offset-aware, the timezone info `z` will also be extracted.
-- a mapping containing any elements, as a string used directly or a value
-  formatted appropriately. They will complete default elements corresponding to
-  1970-01-01 00:00:00 (naive).
+  If the object is offset-aware, the timezone info ``z`` will also be extracted.
+- a mapping containing any elements, as a string used directly or a value that
+  will be formatted appropriately. They will complete default elements
+  corresponding to 1970-01-01 00:00:00 (naive).
 
 For instance: ``default_date=dt.datetime(1950, 1, 1)``, or to get offset-aware
 objects ``default_date={"tzinfo": dt.UTC}``.
@@ -152,7 +161,7 @@ present:
 - If other groups contain information about the month and day, the week part
   will simply be ignored. For instance the pattern ``"%(Y)%(m)%(d)_%(a)"``
   ("20261025_Sun") will ignore the information about the week day, and it will
-  not check the day of week is coherent with the rest of the date.
+  not check if the day of week is coherent with the rest of the date.
 - Otherwise, the parser will raise an exception. You may use the default date to
   supply the missing elements.
 
@@ -172,9 +181,8 @@ Preparing elements
 
 Some date elements need some pre-processing before being sent to
 :meth:`~datetime.datetime.strptime`. The :meth:`.DateElement.prepare` method
-takes the matching string of that element and return a dictionary of any other
-element(s) that can be used by strptime. This will also be applied to the
-formatted default date elements.
+takes the matching string of that element and returns a dictionary of any other
+element(s) that can be used by strptime.
 
 For instance, ``T`` is slightly different from what strptime expects, so it is
 prepared into ``{"H": "HH", "M": "MM", "S": "SS"}``.

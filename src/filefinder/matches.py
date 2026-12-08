@@ -23,7 +23,16 @@ class ParseStatus(StrEnum):
 
 
 class GroupMatch:
-    """Value extracted from a filename for a single group."""
+    """Value extracted from a filename for a single group.
+
+    Parameters
+    ----------
+    group
+        Corresponding group object.
+    match_str
+        String that matched the group. None if the group was not present in the
+        filename.
+    """
 
     def __init__(self, group: Group, match_str: str | None) -> None:
         self.group: Group = group
@@ -149,8 +158,11 @@ class FileMatch:
     def get_filename(self, *, relative: bool = False) -> Path:
         """Get filename corresponding to matches.
 
-        :param relative: If True, return relative to the finder root directory. If not,
-            return as absolute path (default).
+        Parameters
+        ----------
+        relative
+            If True, return relative to the finder root directory. If not, return as
+            absolute path (default).
         """
         if relative:
             return self.filename.relative_to(self.root)
@@ -169,15 +181,17 @@ class FileMatch:
 
         Parameters
         ----------
-        key:
+        key
             Group(s) to select, either by index or name.
-        parse:
+        parse
             If True (default), return the parsed value. If False return the
             matched string.
-        default_date:
-            If key correspond to a date pseudo-group, use this as the default date
-            elements. Datetime, or a mapping with keys in: year, month, day, hour,
-            minute, and second. Defaults to 1970-01-01 00:00:00 (naive).
+        default_date
+            If `key` corresponds to a date pseudo-group, the date elements to use as
+            defaults if elements are missing from the filename. It can be a mapping of
+            elements or a :mod:`datetime` object (in which case the elements
+            ``YmdHMSf[z]`` are used). Defaults to 1970-01-01 00:00:00 (naive). See
+            :ref:`default_date` for details.
         """
         matches = self.get_matches(key)
 
@@ -201,15 +215,16 @@ class FileMatch:
 
         Parameters
         ----------
-        key:
+        key
             Group(s) to select, either by index or name.
-        parse:
+        parse
             If True (default), return the parsed value. If False return the
             matched string.
-        default_date:
-            Default value for elements if not found in the filename. It can be a mapping
-            of elements or a :mod:`datetime` object (in which case the elements
-            ``YmdHMSfz`` are used). Defaults to 1970-01-01 00:00:00 (naive). See
+        default_date
+            If `key` corresponds to a date pseudo-group, the date elements to use as
+            defaults if elements are missing from the filename. It can be a mapping of
+            elements or a :mod:`datetime` object (in which case the elements
+            ``YmdHMSf[z]`` are used). Defaults to 1970-01-01 00:00:00 (naive). See
             :ref:`default_date` for details.
 
         Raises
@@ -232,7 +247,7 @@ class FileMatch:
 
         Parameters
         ----------
-        key:
+        key
             Group(s) to select, either by index or name.
         """
         selected = get_groups_indices(self.groups, key)

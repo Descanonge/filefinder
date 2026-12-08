@@ -181,22 +181,22 @@ class Group:
 
     Parameters
     ----------
-    name:
+    name
         Group name.
-    rgx:
+    rgx
         Regex. Will override any default regex or regex created from ``fmt``.
-    fmt:
+    fmt
         Format string. Will be used to format numeric values, and to create a regex
         matching that format.
-    optional:
+    optional
         Group is optional. If True, this marks the group regex as optional (equivalent
         to appending ``?``), the group can be fixed with None (meaning the group
         does *not* appear), and it does not need to be fixed when generating filenames.
-    prefix:
+    prefix
         Group prefix. Added to fixes and regex.
-    suffix:
+    suffix
         Group suffix. Added to fixes and regex.
-    definition:
+    definition
         The string that created the group ``%(definition)``.
     """
 
@@ -283,7 +283,9 @@ class Group:
 
         Parameters
         ----------
-        escape:
+        string
+            String to surround with prefix and suffix.
+        escape
             If true, escape prefix and suffix for use in regular expression. `string` is
             not modified.
         """
@@ -313,9 +315,9 @@ class Group:
 
         Parameters
         ----------
-        fix:
+        fix
             A value or list of value.
-        regex:
+        regex
             If True, the fix is a regular expression to use as-is.
         """
         is_solo = isinstance(fix, str) or not isinstance(fix, Sequence)
@@ -395,12 +397,19 @@ class Group:
 class FormatGroup(Group):
     """Group that uses a format string.
 
-    Specific synax: ``fmt=<format string>``.
+    Specific synax: ``fmt=<format string>``. If neither ``fmt`` nor ``rgx`` are passed,
+    will default to a ``s`` format with regular expression ``.*?`` (equivalent to a
+    ``*`` glob wildcard).
 
     Parameters
     ----------
-    fmt:
-        Format string.
+    fmt
+        Format string following Python :ref:`formatspec`.
+    rgx
+        Custom regular expression that takes precedence over the one generated from
+        ``fmt``.
+    kwargs
+        Passed to :class:`Group`.
     """
 
     def __init__(
@@ -468,9 +477,9 @@ class DateGroup(FormatGroup):
 
     Parameters
     ----------
-    date_name:
+    date_name
         Date groups with the same date name can be managed as a date pseudo-group.
-    date_element:
+    date_element
         Object indicating what element (Y, m, d, ...) the group corresponds to.
     """
 
@@ -563,7 +572,7 @@ class BoolGroup(Group):
 
     Parameters
     ----------
-    options:
+    options
         A mapping giving the two options. The False option can be omitted (then
         automatically set to the empty string).
     """

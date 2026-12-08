@@ -30,10 +30,10 @@ def make_date_groups(date_format: str, name: str = "") -> str:
 
     Parameters
     ----------
-    date_format:
+    date_format
         A date format as given to strftime, with each group marked with a percent sign
         followed a default element ('%Y' for instance).
-    name:
+    name
         Name of all the date groups. Can be left empty.
 
     Example
@@ -62,16 +62,19 @@ class DateParser:
 
     Use with::
 
-        date = DateParser(matches, default_date).parse()
+        date = DateParser(matches, default_date=default_date).parse()
+
+    See :ref:`date-parsing` for details.
 
     Parameters
     ----------
-    matches:
+    matches
         Matches obtained from a filename, corresponding to date elements. The groups
         must be instances of :class:`.DateGroup`.
-    default_date:
-        Default value for elements if not found in the filename. It can be a mapping of
-        elements or a :mod:`datetime` object (in which case the elements ``YmdHMSfz``
+    default_date
+        If `key` corresponds to a date pseudo-group, the date elements to use as
+        defaults if elements are missing from the filename. It can be a mapping of
+        elements or a :mod:`datetime` object (in which case the elements ``YmdHMSf[z]``
         are used). Defaults to 1970-01-01 00:00:00 (naive). See :ref:`default_date` for
         details.
     """

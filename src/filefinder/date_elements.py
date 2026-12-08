@@ -135,15 +135,15 @@ class DateElement:
 
         Parameters
         ----------
-        s:
+        s
             String match of date element.
-        kwargs:
+        kwargs
             Currently empty. In the future, could be additional information passed by
             the parser.
 
         Returns
         -------
-        update:
+        update
             Dictionnary of elements to add or change.
         """
         return {self.key: s}
@@ -367,7 +367,7 @@ class DateElement_W(DateElementStrInt):
 
 ## Others
 class DateElement_p(DateElement):
-    """AM/PM."""
+    """AM/PM (uppercase)."""
 
     key = "p"
     regex = r"AM|PM"
@@ -381,7 +381,7 @@ class DateElement_p(DateElement):
 
 
 class DateElement_P(DateElement):
-    """am/pm."""
+    """am/pm (lowercase)."""
 
     key = "P"
     regex = r"am|pm"

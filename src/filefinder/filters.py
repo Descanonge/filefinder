@@ -22,10 +22,10 @@ class Filter:
 
     Parameters
     ----------
-    user_func:
+    user_func
         Function given by user. Takes a :class:`.Finder`, a :class:`.FileMatch`, and
         eventual keyword arguments, and return whether to keep the file or not.
-    kwargs:
+    kwargs
         Passed to the filter function.
     """
 
@@ -68,19 +68,19 @@ class FilterByGroup(Filter):
 
     Parameters
     ----------
-    user_func:
+    user_func
         Function given by user. Takes a value retrieved from a group, and eventual
         keyword arguments, and return whether to keep the file or not.
-    indices:
+    indices
         The indices of groups that should be used to retrieve the value.
-    on_parse_failure:
+    on_parse_failure
         How to act if the group fails to parse its value:
 
         * "raise": Raise a ValueError (default).
         * "pass_unparsed": Pass the unparsed string to the filter function.
         * "fail": fail the filter for this value (as if returning False).
         * "pass": pass the filter for this value (as if returning True).
-    kwargs:
+    kwargs
         Passed to the filter function.
     """
 
@@ -151,20 +151,20 @@ class FilterByDate(Filter):
 
     Parameters
     ----------
-    user_func:
+    user_func
         Function given by user. Takes a date retrieved from the filename, and eventual
         keyword arguments, and return whether to keep the file or not.
-    date_name:
+    date_name
         Name of the date pseudo-group that will be used to retrieve a value.
-    default_date:
+    default_date
         Default date elements that will be used if missing from the filename.
-    on_parse_failure:
+    on_parse_failure
         How to act if the group fails to parse its value:
 
         * "raise": Raise a ValueError (default).
         * "fail": fail the filter for this value (as if returning False).
         * "pass": pass the filter for this value (as if returning True).
-    kwargs:
+    kwargs
         Passed to the filter function.
     """
 

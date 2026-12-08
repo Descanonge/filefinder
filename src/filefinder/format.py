@@ -50,18 +50,18 @@ class InvalidFormatTypeError(FormatError):
 class FormatAbstract:
     """Represent a format string.
 
-    Can generate an appropriate regular expression corresponding to a format string (to
-    some limitations), generate a string from a value, or parse such a string into a
-    value.
+    Can generate an appropriate regular expression, generate a string from a value, or
+    parse such a string into a value. Parsing is done by first generating a regular
+    expression with matching groups that can remove format-related characters.
 
     Users are not meant to instanciate those objects directly, use :func:`Format`
     instead.
 
     Parameters
     ----------
-    format_string:
+    format_string
         Format string (for instance ``04d``, ``s``, ``.2f``).
-    params:
+    params
         Mapping of options/parameters of the format mini-language to their values.
         (type, fill, align, sign, alternate, zero, width, grouping, precision).
         They should not contain None values.
@@ -315,7 +315,7 @@ class FormatFloat(FormatNumberAbstract):
         r"""Get regex for the numbers left of decimal point.
 
         Will deal with grouping if present. For eE formats: there can only be grouping
-        for '0=' alignement, and groupings can only be 00\\d.
+        for '0=' alignement, and groupings can only be ``00\d``.
         """
         if self.type == "f":
             return super().get_left_of_decimal()
@@ -360,7 +360,18 @@ FORMAT_CLASSES: dict[str, type[FormatAbstract]] = {
 
 
 def Format(format_string: str) -> FormatAbstract:  # noqa: N802
-    """Parse format parameters and return appropriate Format object."""
+    """Parse format parameters and return appropriate Format object.
+
+    Parameters
+    ----------
+    format_string
+        Format string following Python :ref:`formatspec`.
+
+    Returns
+    -------
+    format_obj
+        The appropriate :class:`FormatAbstract` subclass for the format string type.
+    """
     m = FORMAT_PATTERN.fullmatch(format_string)
     if m is None:
         raise FormatParsingError(f"Format-string '{format_string}' not valid.")

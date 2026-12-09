@@ -18,7 +18,7 @@ from lib import assert_fixed, assert_unfixed
 from lib.tmp_dir import TmpDirectory, TmpDirectoryExample, date_range
 
 from filefinder import Finder, find, make_filename
-from filefinder.date_elements import DateElements
+from filefinder.date_elements import DATE_ELEMENTS
 from filefinder.group import Group
 from filefinder.matches import FileMatch, ParseStatus
 
@@ -552,7 +552,7 @@ class TestFixing:
 
     def test_fix_date_all(self) -> None:
         """Test fixing all date elements at once."""
-        finder = Finder("_".join(f"%({elt})" for elt in DateElements.registered()))
+        finder = Finder("_".join(f"%({elt})" for elt in DATE_ELEMENTS))
         groups = {grp.name: grp for grp in finder.groups}
 
         finder.fix(date=EXAMPLE_DATETIME)

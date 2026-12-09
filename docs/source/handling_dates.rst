@@ -81,10 +81,10 @@ from a datetime object.
 
 More elements can be added or replaced easily: any new :class:`.DateElement`
 subclass that defines a :attr:`~.DateElement.key` attribute will be stored in
-the :class:`~.DateElements` registry with that key. They will automatically be
+the :class:`~.DATE_ELEMENTS` registry with that key. They will automatically be
 available in group definition and date parsing. Existing date elements objects
 can also be directly modified. For instance to change the default regex:
-``DateElements.get("Y").regex = ...``
+``DATE_ELEMENTS["Y"].regex = ...``
 
 .. _date-parsing:
 

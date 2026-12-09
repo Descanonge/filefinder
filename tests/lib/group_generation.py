@@ -8,7 +8,7 @@ from typing import Any, TypeVar
 import hypothesis.strategies as st
 from hypothesis import example
 
-from filefinder.date_elements import DateElements
+from filefinder.date_elements import DATE_ELEMENTS
 from filefinder.group import Group, GroupSpecs
 
 from . import Drawer, text
@@ -140,7 +140,7 @@ class StGroup:
     def name(cls) -> st.SearchStrategy[str]:
         """Strategy for group name."""
         strat = text(exclude_characters=":()", min_size=1)
-        strat = strat.filter(lambda s: s not in DateElements.registered())
+        strat = strat.filter(lambda s: s not in DATE_ELEMENTS)
         strat = strat.filter(lambda s: s != "date")
         strat = strat.filter(lambda s: "__" not in s)
         return strat

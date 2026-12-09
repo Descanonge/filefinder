@@ -18,29 +18,18 @@ from collections.abc import Iterable
 from typing import Any, ClassVar, Literal
 
 __all__ = [
+    "DATE_ELEMENTS",
     "DateElement",
-    "DateElements",
+    "DateElementsRegistry",
     "datetime_to_str",
     "datetime_to_value",
 ]
 
 
-class DateElements:
-    """Date element registry.
+class DateElementsRegistry(dict[str, "DateElement"]):
+    """Date element registry."""
 
-    This stores instances of :class:`DateElement` subclasses.
-    """
-
-    ELEMENTS: ClassVar[dict[str, DateElement]] = {}
-    """Dictionary of instances of registered element classes."""
-
-    @classmethod
-    def add(cls, key: str, date_element: DateElement) -> None:
-        """Register a new element class."""
-        cls.ELEMENTS[key] = date_element
-
-    @classmethod
-    def get(cls, key: str) -> DateElement:
+    def __getitem__(self, key: str) -> DateElement:
         """Obtain a DateElement instance for the corresponding element key.
 
         Raises
@@ -48,25 +37,26 @@ class DateElements:
         KeyError
             If not a registered element.
         """
-        if key not in cls.ELEMENTS:
+        if key not in self:
             raise KeyError(
                 f"'{key}' is not a registered date element. "
-                f"Should be one of {list(cls.ELEMENTS.keys())}."
+                f"Should be one of {list(self.keys())}."
             )
-        return cls.ELEMENTS[key]
+        return super().__getitem__(key)
 
-    @classmethod
-    def registered(cls) -> list[str]:
-        """List of registered element names."""
-        return list(cls.ELEMENTS.keys())
-
-    @classmethod
-    def all_contains(cls, keys: Iterable[str]) -> set[str]:
+    def all_contains(self, keys: Iterable[str]) -> set[str]:
         """Set of the datetime arguments that can be inferred from multiple elements."""
         contains = set()
         for key in keys:
-            contains |= set(cls.get(key).contains)
+            contains |= set(self[key].contains)
         return contains
+
+
+DATE_ELEMENTS = DateElementsRegistry()
+"""Date element registry.
+
+Stores instances of :class:`DateElement` subclasses.
+"""
 
 
 class DateElement:
@@ -76,7 +66,7 @@ class DateElement:
     into a datetime object.
 
     Any subclass with a non-empty key attribute will be registered in
-    :class:`DateElements`.
+    :class:`DATE_ELEMENTS`.
     """
 
     key: ClassVar[str]
@@ -95,7 +85,7 @@ class DateElement:
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         if hasattr(cls, "key") and cls.key:
-            DateElements.add(cls.key, cls())
+            DATE_ELEMENTS[cls.key] = cls()
 
     def __repr__(self) -> str:
         return f"DateElement[{self.key}]"
@@ -493,9 +483,9 @@ class DateElement_T(DateElement):
 
 def datetime_to_str(date: dt.datetime | dt.date, element: str) -> str:
     """Extract element from a datetime object and format it."""
-    return DateElements.get(element).datetime_to_str(date)
+    return DATE_ELEMENTS[element].datetime_to_str(date)
 
 
 def datetime_to_value(date: dt.datetime | dt.date, element: str) -> int | float | str:
     """Extract element from a datetime object."""
-    return DateElements.get(element).datetime_to_value(date)
+    return DATE_ELEMENTS[element].datetime_to_value(date)

@@ -8,7 +8,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar, Literal, Self
 
-from .date_elements import DateElement, DateElements
+from .date_elements import DATE_ELEMENTS, DateElement
 from .format import Format, FormatAbstract
 
 logger = logging.getLogger(__name__)
@@ -132,15 +132,15 @@ class GroupSpecs:
                     f"Use format '<date name>__<date element>' ({self.definition}).",
                 )
             self.date_name, date_element = parts
-            if date_element not in DateElements.registered():
+            if date_element not in DATE_ELEMENTS:
                 raise GroupParseError(
                     f"'{self.date_element}' is not a registered date element "
                     f"({self.definition})."
                 )
-            self.date_element = DateElements.get(date_element)
-        elif self.name in DateElements.registered():
+            self.date_element = DATE_ELEMENTS[date_element]
+        elif self.name in DATE_ELEMENTS:
             self.date_name = "date"
-            self.date_element = DateElements.get(self.name)
+            self.date_element = DATE_ELEMENTS[self.name]
 
     def create_group(self) -> Group:
         """Create corresponding group object.

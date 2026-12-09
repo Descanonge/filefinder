@@ -7,7 +7,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, ClassVar
 
-from .date_elements import DateElements
+from .date_elements import DATE_ELEMENTS
 from .group import DateGroup
 
 if TYPE_CHECKING:
@@ -50,7 +50,7 @@ def make_date_groups(date_format: str, name: str = "") -> str:
         group = match.group(1)
         if group == "%":
             return "%"
-        if group in DateElements.ELEMENTS:
+        if group in DATE_ELEMENTS:
             return f"%({name}{group})"
         raise KeyError(f"Unknown datetime key '{match.group(0)}'.")
 
@@ -110,9 +110,9 @@ class DateParser:
         if isinstance(default_date, dt.datetime):
             tz = None
             if default_date.tzinfo is not None:
-                tz = DateElements.ELEMENTS["z"].datetime_to_value(default_date)
+                tz = DATE_ELEMENTS["z"].datetime_to_value(default_date)
             default_date = {
-                elt: DateElements.ELEMENTS[elt].datetime_to_str(default_date)
+                elt: DATE_ELEMENTS[elt].datetime_to_str(default_date)
                 for elt in "YmdHMSf"
             }
             if tz is not None:
@@ -120,14 +120,13 @@ class DateParser:
 
         elif isinstance(default_date, dt.date):
             default_date = {
-                elt: DateElements.ELEMENTS[elt].datetime_to_str(default_date)
-                for elt in "Ymd"
+                elt: DATE_ELEMENTS[elt].datetime_to_str(default_date) for elt in "Ymd"
             }
 
         default_date = self.DEFAULT_DATE_DEFAULT | dict(default_date)
 
         default_date_str = {
-            k: v if isinstance(v, str) else DateElements.ELEMENTS[k].format(v)
+            k: v if isinstance(v, str) else DATE_ELEMENTS[k].format(v)
             for k, v in default_date.items()
         }
         return default_date_str
@@ -161,7 +160,7 @@ class DateParser:
 
     def prepare_elements(self, elements: dict[str, str]) -> None:
         """Prepare elements for datetime.strptime."""
-        for key, elt in DateElements.ELEMENTS.items():
+        for key, elt in DATE_ELEMENTS.items():
             if key in elements:
                 prepared = elt.prepare(elements.pop(key))
                 for k, v in prepared.items():
@@ -188,7 +187,7 @@ class DateParser:
         date_str = []
         date_fmt = []
         for elt, value in elements.items():
-            if "tzinfo" in DateElements.get(elt).contains:
+            if "tzinfo" in DATE_ELEMENTS[elt].contains:
                 date_str.append(value)
                 date_fmt.append(f"%{elt}")
 
@@ -217,7 +216,7 @@ class DateParser:
         has_weekday = _has_any_keys(elements, "aAuw")
         has_weeknumber = _has_any_keys(elements, "UW")
 
-        contains = DateElements.all_contains(set(self.elements.keys()) - present)
+        contains = DATE_ELEMENTS.all_contains(set(self.elements.keys()) - present)
 
         if has_weekday != has_weeknumber:
             if {"month", "day"} & contains:
@@ -241,7 +240,7 @@ class DateParser:
         has_hour12 = "I" in elements
         has_ampm = _has_any_keys(elements, "pP")
 
-        contains = DateElements.all_contains(set(self.elements.keys()) - present)
+        contains = DATE_ELEMENTS.all_contains(set(self.elements.keys()) - present)
 
         if has_hour12 != has_ampm:
             if "hour" in contains:

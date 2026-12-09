@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Literal, overload
 
 from .filters import FilterByDate, FilterByGroup, FilterList
-from .group import Group, GroupKey, GroupSpecs, get_date_names, get_groups_indices
+from .group import Group, GroupKey, GroupList, GroupSpecs
 from .matches import DefaultDate, FileMatch, GroupMatch
 
 logger = logging.getLogger(__name__)
@@ -146,7 +146,7 @@ def make_filename(
     return finder.make_filename(relative=relative, fixes_str=fixes_str, **fixes)
 
 
-class Finder:
+class Finder(GroupList):
     """Find files using a filename pattern.
 
     Parameters
@@ -398,34 +398,6 @@ class Finder:
         """Human readable information (short)."""
         return f"{self.__class__.__qualname__}: {self.root}/ {self.get_regex()}"
 
-    def get_group_names(self, *, fixed: bool | None = None) -> set[str]:
-        """Get the names of groups in the pattern.
-
-        Parameters
-        ----------
-        fixed
-            If True, only return names of groups with a fixed value. If False, return
-            only those without a fixed value. If None (default), return names of all
-            groups.
-        """
-        groups = self.groups
-        if fixed is not None:
-            groups = [g for g in groups if g.fixed == fixed]
-
-        return {g.name for g in groups}
-
-    def get_date_names(self) -> set[str]:
-        """Get the names of date pseudo-groups in the pattern.
-
-        Examples
-        --------
-        ::
-
-            "%(start:Y)%(start:j)_%(end:Y)%(end:j)" -> {"start", "end"}
-            "%(Y)-%(m)-%(d)" -> {"date"}
-        """
-        return get_date_names(self.groups)
-
     @overload
     def get_files(self, *, relative: bool = ..., nested: None = ...) -> list[Path]: ...
 
@@ -462,7 +434,7 @@ class Finder:
         def get_key(filematch: FileMatch, level: Sequence[str]) -> str:
             i_groups = []
             for name in level:
-                i_groups += get_groups_indices(filematch.groups, name)
+                i_groups += filematch.get_groups_indices(name)
             i_groups = list(set(i_groups))
             i_groups.sort()
             return ":".join(
@@ -661,7 +633,7 @@ class Finder:
             )
 
         else:
-            indices = get_groups_indices(self.groups, key)
+            indices = self.get_groups_indices(key)
             filt = self.filters.add_by_group(
                 func, indices, on_parse_failure=on_parse_failure, **kwargs
             )
@@ -686,7 +658,7 @@ class Finder:
             if key in date_names:
                 self.filters.remove_by_date(key)
             else:
-                self.filters.remove_by_group(get_groups_indices(self.groups, key))
+                self.filters.remove_by_group(self.get_groups_indices(key))
 
         self.clear_cache()
 
@@ -820,7 +792,7 @@ class Finder:
 
         # Fixes passed as arguments (to be formatted)
         for key, value in fixes.items():
-            for i in get_groups_indices(self.groups, key):
+            for i in self.get_groups_indices(key):
                 if value is None:
                     fixed_strings[i] = ""
                 else:
@@ -829,7 +801,7 @@ class Finder:
 
         # Fixes passed (to be kept as-is)
         for key, value in fixes_str.items():
-            for i in get_groups_indices(self.groups, key):
+            for i in self.get_groups_indices(key):
                 fixed_strings[i] = value
 
         # build filename
@@ -858,7 +830,7 @@ class Finder:
 
         found_groups = self._find_groups(pattern)
 
-        self.groups = []
+        self.groups.clear()
         splits = [0]  # separation between groups
         for specs, start, end in found_groups:
             self.groups.append(GroupSpecs.from_string(specs).create_group())
@@ -1095,21 +1067,3 @@ class Finder:
         """Clear the cache."""
         self.scanned = False
         self._matches.clear()
-
-    def get_groups(self, key: GroupKey) -> list[Group]:
-        """Return list of groups corresponding to key.
-
-        Parameters
-        ----------
-        key
-            Can be group index or name.
-
-        Raises
-        ------
-        IndexError
-            No group found for key (out of range or unknown name).
-        TypeError
-            Key type is not valid.
-        """
-        selected = get_groups_indices(self.groups, key)
-        return [self.groups[i] for i in selected]

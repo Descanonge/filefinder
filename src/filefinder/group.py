@@ -738,38 +738,89 @@ class EnumGroup(Group):
         return fix
 
 
-def get_groups_indices(groups: list[Group], key: GroupKey) -> list[int]:
-    """Get sorted list of groups indices corresponding to key.
+class GroupList:
+    """Container for groups."""
 
-    Key can be an integer index, or a string of a group name. Since multiple
-    groups can share the same name, multiple indices can be returned (sorted).
+    groups: list[Group]
+    """List of groups. Must be created by subclasses."""
 
-    Raises
-    ------
-    IndexError
-        No group corresponding to the key
-    TypeError
-        Key is not int or str
-    """
-    if isinstance(key, int):
-        if key < 0 or key >= len(groups):
-            raise IndexError(f"Group index {key} out of range ({len(groups)} groups)")
-        return [key]
-    if isinstance(key, str):
-        selected = [
-            i
-            for i, group in enumerate(groups)
-            if key == group.name
-            or (isinstance(group, DateGroup) and key == group.date_name)
-        ]
+    def get_groups_indices(self, key: GroupKey) -> list[int]:
+        """Get sorted list of groups indices corresponding to key.
 
-        if len(selected) == 0:
-            raise IndexError(f"No group found for key '{key}'")
-        return selected
+        Parameters
+        ----------
+        key
+            Can be an integer index, or a string of a group name. Since multiple groups
+            can share the same name, multiple indices can be returned (sorted).
 
-    raise TypeError("Key must be int or str.")
+        Raises
+        ------
+        IndexError
+            No group corresponding to the key
+        TypeError
+            Key is not int or str
+        """
+        if isinstance(key, int):
+            if key < 0 or key >= len(self.groups):
+                raise IndexError(
+                    f"Group index {key} out of range ({len(self.groups)} groups)"
+                )
+            return [key]
+        if isinstance(key, str):
+            selected = [
+                i
+                for i, group in enumerate(self.groups)
+                if key == group.name
+                or (isinstance(group, DateGroup) and key == group.date_name)
+            ]
 
+            if len(selected) == 0:
+                raise IndexError(f"No group found for key '{key}'")
+            return selected
+        raise TypeError("Key must be int or str.")
 
-def get_date_names(groups: Sequence[Group]) -> set[str]:
-    """Get the names of date pseudo-groups."""
-    return {g.date_name for g in groups if isinstance(g, DateGroup)}
+    def get_groups(self, key: GroupKey) -> list[Group]:
+        """Return list of groups corresponding to key.
+
+        Parameters
+        ----------
+        key
+            Can be group index or name.
+
+        Raises
+        ------
+        IndexError
+            No group found for key (out of range or unknown name).
+        TypeError
+            Key type is not valid.
+        """
+        selected = self.get_groups_indices(key)
+        return [self.groups[i] for i in selected]
+
+    def get_group_names(self, *, fixed: bool | None = None) -> set[str]:
+        """Get the names of groups in the pattern.
+
+        Parameters
+        ----------
+        fixed
+            If True, only return names of groups with a fixed value. If False, return
+            only those without a fixed value. If None (default), return names of all
+            groups.
+        """
+        groups = self.groups
+        if fixed is not None:
+            groups = [g for g in groups if g.fixed == fixed]
+
+        return {g.name for g in groups}
+
+    def get_date_names(self) -> set[str]:
+        """Get the names of date pseudo-groups in the pattern.
+
+        Examples
+        --------
+        ::
+
+            "%(start:Y)%(start:j)_%(end:Y)%(end:j)" -> {"start", "end"}
+            "%(Y)-%(m)-%(d)" -> {"date"}
+        """
+        return {g.date_name for g in self.groups if isinstance(g, DateGroup)}

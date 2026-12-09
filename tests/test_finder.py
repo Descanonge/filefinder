@@ -19,7 +19,7 @@ from lib.tmp_dir import TmpDirectory, TmpDirectoryExample, date_range
 
 from filefinder import Finder, find, make_filename
 from filefinder.date_elements import DateElements
-from filefinder.group import Group, get_date_names, get_groups_indices
+from filefinder.group import Group
 from filefinder.matches import FileMatch, ParseStatus
 
 log = logging.getLogger(__name__)
@@ -122,26 +122,22 @@ class TestCreation:
 
     def test_get_date_names(self) -> None:
         finder = Finder(pattern_general.pattern)
-        assert get_date_names(finder.groups) == set()
         assert finder.get_date_names() == set()
 
         finder = Finder(pattern_dates.pattern)
-        assert get_date_names(finder.groups) == {"date", "date2"}
         assert finder.get_date_names() == {"date", "date2"}
 
         finder = Finder(pattern_datetime.pattern)
-        assert get_date_names(finder.groups) == {"date", "date2"}
         assert finder.get_date_names() == {"date", "date2"}
 
         finder = Finder("%(start__Y)%(start__j)_%(end__Y)%(end__j)")
-        assert get_date_names(finder.groups) == {"start", "end"}
         assert finder.get_date_names() == {"start", "end"}
 
     def test_get_groups(self) -> None:
         """Test that Finder.get_groups return the correct groups given a group name."""
 
         def assert_indices(f: Finder, key: str, indices: list[int]) -> None:
-            assert get_groups_indices(f.groups, key) == indices
+            assert f.get_groups_indices(key) == indices
 
         f = Finder(pattern_general.pattern)
         for i, name in enumerate(pattern_general.names):

@@ -22,10 +22,9 @@ from filefinder.group import (
     EnumGroup,
     FormatGroup,
     Group,
+    GroupList,
     GroupParseError,
     GroupSpecs,
-    get_date_names,
-    get_groups_indices,
 )
 
 
@@ -869,8 +868,9 @@ class TestFormat:
 
 class TestGroupSelection:
     @pytest.fixture
-    def groups(self) -> list[Group]:
-        return [
+    def groups(self) -> GroupList:
+        groups = GroupList()
+        groups.groups = [
             Group.from_string("foo:fmt=d"),
             Group.from_string("bar:fmt=d"),
             Group.from_string("foo:fmt=s"),
@@ -879,39 +879,42 @@ class TestGroupSelection:
             Group.from_string("start__Y"),
             Group.from_string("start__m"),
         ]
+        return groups
 
-    def test_by_index(self, groups: list[Group]) -> None:
-        assert get_groups_indices(groups, 0) == [0]
-        assert get_groups_indices(groups, 4) == [4]
+    def test_by_index(self, groups: GroupList) -> None:
+        assert groups.get_groups_indices(0) == [0]
+        assert groups.get_groups_indices(4) == [4]
 
-    def test_index_out_of_range(self, groups: list[Group]) -> None:
+    def test_index_out_of_range(self, groups: GroupList) -> None:
         with pytest.raises(IndexError):
-            get_groups_indices(groups, 7)
+            groups.get_groups_indices(7)
         with pytest.raises(IndexError):
-            get_groups_indices(groups, -1)
+            groups.get_groups_indices(-1)
 
-    def test_by_name(self, groups: list[Group]) -> None:
+    def test_by_name(self, groups: GroupList) -> None:
         # groups can share the same name: all indices are returned, sorted
-        assert get_groups_indices(groups, "foo") == [0, 2]
-        assert get_groups_indices(groups, "bar") == [1]
-        assert get_groups_indices(groups, "Y") == [3]
-        assert get_groups_indices(groups, "start__Y") == [5]
+        assert groups.get_groups_indices("foo") == [0, 2]
+        assert groups.get_groups_indices("bar") == [1]
+        assert groups.get_groups_indices("Y") == [3]
+        assert groups.get_groups_indices("start__Y") == [5]
 
-    def test_by_date_name(self, groups: list[Group]) -> None:
-        assert get_groups_indices(groups, "date") == [3, 4]
-        assert get_groups_indices(groups, "start") == [5, 6]
+    def test_by_date_name(self, groups: GroupList) -> None:
+        assert groups.get_groups_indices("date") == [3, 4]
+        assert groups.get_groups_indices("start") == [5, 6]
 
-    def test_unknown_name(self, groups: list[Group]) -> None:
+    def test_unknown_name(self, groups: GroupList) -> None:
         with pytest.raises(IndexError):
-            get_groups_indices(groups, "nope")
+            groups.get_groups_indices("nope")
         # a registered element with no group in the list
         with pytest.raises(IndexError):
-            get_groups_indices(groups, "d")
+            groups.get_groups_indices("d")
 
-    def test_bad_key_type(self, groups: list[Group]) -> None:
+    def test_bad_key_type(self, groups: GroupList) -> None:
         with pytest.raises(TypeError):
-            get_groups_indices(groups, 1.5)  # pyrefly: ignore[bad-argument-type]
+            groups.get_groups_indices(1.5)  # pyrefly: ignore[bad-argument-type]
 
-    def test_get_date_names(self, groups: list[Group]) -> None:
-        assert get_date_names(groups) == {"date", "start"}
-        assert get_date_names([Group.from_string("foo:fmt=d")]) == set()
+    def test_get_date_names(self, groups: GroupList) -> None:
+        assert groups.get_date_names() == {"date", "start"}
+
+        groups.groups = [Group.from_string("foo:fmt=d")]
+        assert groups.get_date_names() == set()

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .dates import DateParser, DefaultDate
-from .group import Group, GroupKey, get_date_names, get_groups_indices
+from .group import Group, GroupKey, GroupList
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +103,7 @@ class GroupMatch:
         return self.match_str
 
 
-class FileMatch:
+class FileMatch(GroupList):
     """Store matches found for a filename.
 
     Matches can be directly accessed by indexing: ``filematch[group_name]``.
@@ -195,7 +195,7 @@ class FileMatch:
         """
         matches = self.get_matches(key)
 
-        if key in get_date_names(self.groups):
+        if key in self.get_date_names():
             return [DateParser(matches, default_date).parse()]
 
         return [m.get_match(parse=parse) for m in matches]
@@ -250,5 +250,5 @@ class FileMatch:
         key
             Group(s) to select, either by index or name.
         """
-        selected = get_groups_indices(self.groups, key)
+        selected = self.get_groups_indices(key)
         return [self.matches[k] for k in selected]

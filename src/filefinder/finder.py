@@ -483,7 +483,7 @@ class Finder:
             matches_by_value: dict[str, int] = {}
             # We need to sort files by their value.
             # We use all unparsed matches joined in a single string as a key
-            # (using get_key). We store it in a dictionnary, the value being
+            # (using get_key). We store it in a dictionary, the value being
             # the corresponding index
             for m in matches:
                 key = get_key(m, level)
@@ -536,7 +536,7 @@ class Finder:
         Parameters
         ----------
         fixes:
-            Dictionnary of ``{group key: value}``.
+            Dictionary of ``{group key: value}``.
         regex:
             If True, fix values are string used as-is as regular expression (not
             formatted, not escaped).

@@ -16,7 +16,7 @@ class FormatSpecs:
     """Store format specs and generate format string."""
 
     align: str = ""
-    """Alignement. Empty or [<>=^]."""
+    """Alignment. Empty or [<>=^]."""
     fill: str = ""
     """Fill character. Empty or any character."""
     sign: str = ""

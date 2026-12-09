@@ -1,7 +1,7 @@
 """Generate regex from string format, and parse strings.
 
 Retrieve parameters of the format-string. (see `Format Mini Language Specification
-<https://docs.python.org/3/library/string.html#formatspec>`__.) Thoses parameters are
+<https://docs.python.org/3/library/string.html#formatspec>`__.) Those parameters are
 then used to generate a regular expression, or to parse a string formed from the format.
 
 Only 's', 'd', 'f', 'e' and 'E' formats types are supported.
@@ -54,7 +54,7 @@ class FormatAbstract:
     parse such a string into a value. Parsing is done by first generating a regular
     expression with matching groups that can remove format-related characters.
 
-    Users are not meant to instanciate those objects directly, use :func:`Format`
+    Users are not meant to instantiate those objects directly, use :func:`Format`
     instead.
 
     Parameters
@@ -108,8 +108,8 @@ class FormatAbstract:
         """Return regex for matching fill characters."""
         return f"{re.escape(self.fill)}*"
 
-    def add_outer_alignement(self, rgx: str) -> str:
-        """Add necessary regex for alignement characters.
+    def add_outer_alignment(self, rgx: str) -> str:
+        """Add necessary regex for alignment characters.
 
         If width is not specified, does nothing.
         """
@@ -156,7 +156,7 @@ class FormatString(FormatAbstract):
         super().__init__(*args, **kwargs)
 
         if self.align == "=":
-            raise FormatError("'=' alignement not allowed for string format.")
+            raise FormatError("'=' alignment not allowed for string format.")
         if self.alternate:
             raise FormatError("Alternate form (#) not allowed for string format.")
         if self.grouping:
@@ -180,7 +180,7 @@ class FormatString(FormatAbstract):
         rgx = ".*?"
         if capture:
             rgx = f"({rgx})"
-        return self.add_outer_alignement(rgx)
+        return self.add_outer_alignment(rgx)
 
 
 class FormatNumberAbstract(FormatAbstract):
@@ -209,7 +209,7 @@ class FormatNumberAbstract(FormatAbstract):
         if self.width > 0 and any(bad):
             raise DangerousFormatError(
                 f"Dangerous combination of fill character '{self.fill}', "
-                f"alignement '{self.align}' and sign '{self.sign}' for "
+                f"alignment '{self.align}' and sign '{self.sign}' for "
                 f"format '{self.format_string}'"
             )
 
@@ -249,7 +249,7 @@ class FormatNumberAbstract(FormatAbstract):
         return rgx
 
     def get_sign_regex(self, *, capture: bool = False) -> str:
-        """Get sign regex with approprite zero padding."""
+        """Get sign regex with appropriate zero padding."""
         if self.sign == "-":
             rgx = "-?"
         elif self.sign == "+":
@@ -285,7 +285,7 @@ class FormatInteger(FormatNumberAbstract):
         if capture:
             number = f"({number})"
         rgx += number
-        return self.add_outer_alignement(rgx)
+        return self.add_outer_alignment(rgx)
 
 
 class FormatFloat(FormatNumberAbstract):
@@ -315,7 +315,7 @@ class FormatFloat(FormatNumberAbstract):
         r"""Get regex for the numbers left of decimal point.
 
         Will deal with grouping if present. For eE formats: there can only be grouping
-        for '0=' alignement, and groupings can only be ``00\d``.
+        for '0=' alignment, and groupings can only be ``00\d``.
         """
         if self.type == "f":
             return super().get_left_of_decimal()
@@ -332,7 +332,7 @@ class FormatFloat(FormatNumberAbstract):
                 number = f"({number})"
             rgx += number
 
-            return self.add_outer_alignement(rgx)
+            return self.add_outer_alignment(rgx)
 
         if self.type not in "eE":
             raise RuntimeError(
@@ -347,7 +347,7 @@ class FormatFloat(FormatNumberAbstract):
         if capture:
             number = f"({number})"
         rgx += number
-        return self.add_outer_alignement(rgx)
+        return self.add_outer_alignment(rgx)
 
 
 FORMAT_CLASSES: dict[str, type[FormatAbstract]] = {

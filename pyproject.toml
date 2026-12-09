@@ -135,3 +135,6 @@ project-includes = [
     "**/*.py*",
     "**/*.ipynb",
 ]
+
+[tool.typos.default.extend-words]
+strat = "strat"

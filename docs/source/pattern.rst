@@ -19,7 +19,7 @@ optional properties, separated by colons (in no particular order):
    |Property            |Format                    |Description                     |
    +====================+==========================+================================+
    |:ref:`Format        |``:fmt=<format string>``  |Use a python format string to   |
-   |string<fmt>`        |                          |match filenames and format      |
+   |string <fmt>`       |                          |match filenames and format      |
    |                    |                          |values.                         |
    +--------------------+--------------------------+--------------------------------+
    |:ref:`Boolean       |``:bool=<true>[:<false>]``|Choose between two alternatives.|
@@ -30,11 +30,11 @@ optional properties, separated by colons (in no particular order):
    |<enum>`             |                          |                                |
    +--------------------+--------------------------+--------------------------------+
    |:ref:`Custom        |``:rgx=<custom regex>``   |Specify a custom regular        |
-   |regex<rgx>`         |                          |expression directly.            |
+   |regex <rgx>`        |                          |expression directly.            |
    |                    |                          |                                |
    +--------------------+--------------------------+--------------------------------+
    |:ref:`Optional      |``:opt``                  |Mark the group as optional.     |
-   |flag<opt>`          |                          |                                |
+   |flag <opt>`         |                          |                                |
    +--------------------+--------------------------+--------------------------------+
    |:ref:`pre-post`     |``:pre=<prefix>`` and     |Add prefix or suffix to the     |
    |                    |``:post=<suffix>``        |group.                          |
@@ -54,23 +54,24 @@ that group when fixing groups or retrieving matches.
 
    Groups are uniquely identified by their index in the pattern (starting at 0)
    and can share the same name. When using a name rather than an index, some
-   functions may return more than one result if they are multiple groups with
-   that name.
+   functions may apply to all groups with the same name.
 
 Groups are found within the pattern using the parameter
 :class:`group_delimiters<.Finder>`, a tuple of the form 'prefix, start, end' (by
 default ``('%', '(', ')')``). The *start* and *end* must be balanced (no
-parenthesis left open for instance). The prefix can be empty. For instance, by
-passing ``group_delimiters=('', '{', '}')``, the following pattern becomes
-valid: ``"parameter_{param:fmt=04}_{Y}-{m}-{d}.txt"``.
+parenthesis left open for instance). The prefix can be empty. For instance::
+
+  Finder(
+    "parameter_{param:fmt=04}_{Y}-{m}-{d}.txt", group_delimiters=('', '{', '}'),
+  )
 
 .. _group-types:
 
 Group types
 ===========
 
-There are four group types, depending on the presence mutually exclusive
-properties ``fmt``, ``bool`` and ``enum``.
+There are four group types, depending on the group name and the presence of
+mutually exclusive properties ``fmt``, ``bool`` and ``enum``.
 
 .. tip::
 
@@ -90,7 +91,7 @@ automatically be transformed into a regular expression.
 It's easy as ``scale_%(scale:fmt=.1f)`` which will match ``scale_15.0`` or
 ``scale_-5.6``.
 
-Because we know how to transform a value into a string we can fix the group
+Because we know how to format a value into a string we can fix the group
 directly with a value::
 
   finder.fix(scale=15.)
@@ -100,7 +101,7 @@ directly with a value::
 In the opposite direction, we can retrieve a value from a filename::
 
   >>> matches = finder.find_matches('scale_2.5')
-  >>> print(matches['scale'])
+  >>> matches['scale']
   2.5  # a float
 
 .. warning::
@@ -153,20 +154,18 @@ Boolean group
 +++++++++++++
 
 A boolean group allows to easily select between two *strings*. It is specified
-as ``:bool=<true>[:<false>]``. The second option (false) can be omitted if
-empty. It can be fixed with a boolean.
+as ``:bool=<true>[:<false>]``.  It can be fixed with a boolean.
 
-For example ``my_file%(special:bool=_special).txt`` would match both
-"my_file.txt" and "my_file_special.txt". We can select only 'special'
-files using ``finder.fix(special=True)``.
-
-We can also specify both options with ``my_file_%(is_good:bool=good:bad).txt``,
-and select either like so:
-
+    >>> finder = Finder("my_file_%(is_good:bool=good:bad).txt")
     >>> finder.make_filename(is_good=True)
     my_file_good.txt
     >>> finder.make_filename(is_good=False)
     my_file_bad.txt
+
+The second option (false) can be omitted if empty. For example
+``my_file%(special:bool=_special).txt`` would match both "my_file.txt" and
+"my_file_special.txt". We can select only 'special' files using
+``finder.fix(special=True)``.
 
 
 .. _enum:
@@ -175,7 +174,7 @@ Enumeration group
 +++++++++++++++++
 
 An enumeration group allows to select among a restricted list of strings. It is
-specified as ``:enum=a|b|c:...``. It can only be fixed with a member of the
+specified as ``:enum=a|b|c``. It can only be fixed with a member of the
 enumeration.
 
 For instance, if we want to restrict to a given set of variables::
@@ -205,12 +204,16 @@ When fixed to multiple values, if (and only if) the values contain None, the
 group stays optional, for instance::
 
     >>> finder = Finder("A%(param:fmt=02d:opt).txt")
+    >>> finder.fix(param=[1, 2])
+    >>> finder.get_regex()
+    "A(01|02)\.txt"
+
     >>> finder.fix(param=[1, 2, None])
     >>> finder.get_regex()
     "A(01|02)?\.txt"
 
 An optional group does not have to be fixed when :ref:`generating a
-filename<generate-filenames>`.
+filename <generate-filenames>`.
 
 .. _pre-post:
 

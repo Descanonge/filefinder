@@ -74,7 +74,7 @@ class GroupSpecsDrawn:
             assert self.fmt_struct is not None
             rgx = self.fmt_struct.get_regex(capture=False)
         else:
-            # group definiton was empty
+            # group definition was empty
             rgx = ".*?"
 
         if matching:

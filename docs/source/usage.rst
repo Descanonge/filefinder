@@ -12,15 +12,12 @@ Create the Finder object
 The main entry point of this package is the :class:`.Finder` class.
 It takes in a pattern specifying the filename structure to scan for.
 The parts that vary from file to file are indicated in the pattern by
-parentheses, preceded by a percent sign. Within the parentheses are
-specifications for a :class:`~.Group` that will handle creating
-the regular expression to find files and formatting values appropriately.
-
+named groups, similarly to glob wildcards but more precise.
 Behind the scenes, the Finder object will transform the pattern into a regular
 expression to match against filenames.
 
-As an example, to find files contained in the ``/data`` directory and that
-follow the structure ``depth_[depth]/[year]/variable_[year]-[month]-[day].nc``::
+As an example, to find files contained in the ``/data`` directory that follow
+the structure ``depth_[depth]/[year]/variable_[year]-[month]-[day].nc``::
 
     finder = Finder(
         "depth_%(depth:fmt=.1f)/%(Y)/variable_%(Y)-%(m)-%(d).nc",
@@ -52,15 +49,14 @@ Whenever the :class:`.Finder` scans for files, it will cache the results (check
 Changing some options may clear the cache:
 
 * changing the value of properties :attr:`~.Finder.scan_everything`,
-  :attr:`~.Finder.regex_outside_groups`, :attr:`~.Finder.follow_symlinks`,
+  :attr:`~.Finder.regex_outside_groups`, :attr:`~.Finder.follow_symlinks` or
   :attr:`~.Finder.file_type` will clear the cache
 * changing the value of :attr:`~.Finder.pattern` or
   :attr:`~.Finder.group_delimiters` will clear the cache, re-create group
   objects, and remove all filters.
 * removing filters (via :meth:`~.Finder.clear_filters` or
-  :meth:`~.Finder.remove_group_filters`) will clear the cache. Note that adding
-  a filter will only remove files from the cache that do not pass that new
-  filter.
+  :meth:`~.Finder.remove_group_filters`) will clear the cache. Adding a filter
+  will remove files from the cache that do not pass that new filter.
 
 
 Restrict values
@@ -75,16 +71,13 @@ filenames.
 Fixing
 ++++++
 
-Each group can be fixed to a value or to a set of possible values. This will
-adapt the regular expression used and thus restrict the filenames kept when
-scanning.
+Each group can be fixed to: a value, a set of possible values, or a specific
+regular expression. Fixing groups is done with the :meth:`.Finder.fix` method.
+Groups can be selected either by their index in the filename pattern (starting
+from 0), or by their name. If using a name, all groups with that name will be
+fixed to the same value.
 
-Fixing groups is done with the :meth:`.Finder.fix` method. Groups can be
-selected either by their index in the filename pattern (starting from 0), or by
-their name. If using a name, all groups with that name will be fixed to the same
-value.
-
-The type of the fix value depend on the :ref:`group type<group-types>`:
+The type of the fix value depend on the :ref:`group type <group-types>`:
 
 * *format group:* any value corresponding to the format (int for 'd' formats,
   str for 's' formats, etc.)
@@ -102,9 +95,10 @@ all elements are considered by joining them with *OR* (``(value1|value2|...)``),
 and when generating filenames only the **first** element of the list is used.
 
 Finally, groups can be fixed to a specific regular expression by passing
-argument `regex=True`.
+argument ``regex=True``: it will be used as-is, *ie* not formatted or escaped.
 
-So with the pattern ``%(depth:fmt=.1f)/%(Y)/Temperature_%(Y)-%(m)-%(d).nc``::
+For instance with the pattern
+``%(depth:fmt=.1f)/%(Y)/Temperature_%(Y)-%(m)-%(d).nc``::
 
   >>> finder.fix(depth=3.0)
   will be formatted as "3\.0"
@@ -127,7 +121,7 @@ groups will be fixed with the corresponding element::
     # is equivalent to
     finder.fix(Y=2000, m=1, d=1)
 
-    finder = Finder("%(start:Y)-%(start:m)-%(start:d).txt")
+    finder = Finder("%(start__Y)-%(start__m)-%(start__d).txt")
     finder.fix(start=datetime(2000, 1, 1))
     # is equivalent to
     finder.fix(start__Y=2000, start__m=1, start__d=1)
@@ -139,7 +133,7 @@ groups will be fixed with the corresponding element::
    fixing to ``[datetime(2000, 1, 10), datetime(2000, 2, 15)]`` will select four
    dates: 2000-01-10, 2000-01-15, 2000-02-10, 2000-02-15.
 
-   To select exactly multiple dates, use a filter::
+   To select specific dates, use a filter::
 
     finder.add_group_filter("date", lambda d: d in dates)
 
@@ -182,7 +176,7 @@ filters won't run). Filters can be removed with :meth:`.Finder.clear_filters`.
 .. important::
 
    Adding a new filter will filter the files already scanned, and removing
-   filters will clear the :ref:`cache`.
+   filters will clear the :ref:`cache <cache>`.
 
 .. note::
 
@@ -321,12 +315,6 @@ one nesting level::
    In the example above, it would be equivalent to use ``nested=["depth",
    "date"]``, see :doc:`handling_dates`.
 
-.. note::
-
-      This is aimed to work with `xarray.open_mfdataset <https://docs.xarray.dev/en/stable/generated/xarray.open_mfdataset.html#xarray.open_mfdataset>`__,
-      which will merge files in a specific order when supplied a nested list of
-      files.
-
 .. _retrieve-information:
 
 Retrieve information
@@ -338,7 +326,7 @@ a :class:`.FileMatch` object. It contains the filename, root directory, and
 match for each group of the pattern.
 
 The property :attr:`.Finder.matches` contains a list of FileMatch objects
-corresponding to the scanned files. One can also get a FileMatch for any
+corresponding to files scanned from disk. One can also get a FileMatch for any
 filename by calling :meth:`.Finder.find_matches`.
 
 Accessing the FileMatch with a group index or name will return a **parsed**
@@ -373,7 +361,7 @@ Using the name of a date pseudo-group will return a datetime object constructed
 from relevant matches, see :ref:`date-parsing` for details::
 
     >>> finder = Finder(
-        "%(start:Y)%(start:m)%(start:d)_%(end:Y)%(end:m)%(end:d).txt"
+        "%(start__Y)%(start__m)%(start__d)_%(end__Y)%(end__m)%(end__d).txt"
     )
     >>> filematch = finder.find_matches("20120101_20120131.txt")
     >>> filematch["start"]
@@ -389,9 +377,14 @@ Directories in pattern
 If the pattern contains path separators the :class:`~.finder.Finder` will
 explore sub-directories to find the files.
 
-If the pattern ends in a path separator, only directories will be scanned::
+.. note::
 
-    Finder("only/directories/")
+    If the pattern ends in a path separator, only directories will be scanned::
+
+        Finder("only/directories/")
+
+    You can also restrict the search to only files or only directory with the
+    parameter :attr:`~.Finder.file_type`.
 
 The scanning process is as follows: the Finder first generates a regular
 expression based on the pattern and the fixed values. This expression is meant
@@ -436,22 +429,23 @@ Generate filenames
 
 Using the information contained in the filename pattern we can also generate
 arbitrary filenames. This is done with :meth:`.Finder.make_filename`. Any group
-that does not already have its value :ref:`fixed<fixing>` must have a value
-supplied as argument, excepted for :ref:`optional<opt>` groups.
+that does not already have its value :ref:`fixed <fixing>` must have a value
+supplied as argument, excepted for :ref:`optional <opt>` groups.
 
 So for the pattern ``depth_%(depth:fmt=.1f)/%(Y)-%(m)-%(d)%(id:fmt=d:pre=_:opt).txt``::
 
   >>> finder.make_filename(depth=1.5, Y=2012, m=1, d=5, id=0)
   "/data/depth_1.5/2012-01-05_0.txt"
 
-Optional groups can be left empty::
+Optional group 'id' can be left empty::
 
   >>> finder.make_filename(depth=1.5, Y=2012, m=1, d=5)
   "/data/depth_1.5/2012-01-05.txt"
 
 As always, we can use an equivalent datetime object::
 
-  finder.make_filename(depth=1.5, date=date(2012, 1, 5))
+  >>> finder.make_filename(depth=1.5, date=date(2012, 1, 5))
+  "/data/depth_1.5/2012-01-05.txt"
 
 If a group is fixed, we do not need to supply a value. It can always be
 overridden without affecting it::

@@ -4,8 +4,8 @@ Handling dates
 
 When working with dates, it is necessary to deal with multiple individual
 elements: year, month, day, etc. The package makes this easier by allowing to
-specify quickly date elements in the pattern and allowing to refer to multiple
-elements as a single pseudo-group.
+specify quickly date elements in the pattern and to refer to multiple elements
+as a single pseudo-group.
 
 Date groups
 ===========
@@ -17,7 +17,7 @@ corresponding to a specific **date element** depending on their name, either if:
 - or the name is a registered date element (then date name is "date")
 
 The date element will dictate the regex and format string used for that group
-(unless overridden by the :ref:`fmt<fmt>` and :ref:`rgx<rgx>` properties).
+(unless overridden by the :ref:`fmt <fmt>` and :ref:`rgx <rgx>` properties).
 Multiple groups with the same date name can be managed as a single pseudo-group.
 For instance when fixing::
 
@@ -79,12 +79,12 @@ from a datetime object.
    wrappers around those methods.
 
 
-More elements can be added or replaced easily: any subclass that defines a
-:attr:`~.DateElement.key` attribute will be stored in the
-:class:`~.DateElements` registry. They will automatically be available in group
-definition and date parsing.
-Existing date elements objects can also be directly modified. For instance to
-change the default regex: ``DateElements.get("Y").regex = ...``
+More elements can be added or replaced easily: any new :class:`.DateElement`
+subclass that defines a :attr:`~.DateElement.key` attribute will be stored in
+the :class:`~.DateElements` registry with that key. They will automatically be
+available in group definition and date parsing. Existing date elements objects
+can also be directly modified. For instance to change the default regex:
+``DateElements.get("Y").regex = ...``
 
 .. _date-parsing:
 
@@ -110,15 +110,15 @@ elements may not be available on all platforms, see
 :ref:`strftime-strptime-behavior`.
 
 If a timestamp element ``s`` is present, the timezone ``z`` will be parsed
-separately and the parser will use :meth:`~datetime.datetime.fromtimestamp` and
-ignore all other elements. Parsing may not be accurate to the microsecond when
+separately and the parser will use :meth:`~datetime.datetime.fromtimestamp`
+ignoring all other elements. Parsing may not be accurate to the microsecond when
 years are too far from the epoch.
 
 If multiple groups have different values for the same element, an exception will
-be raised. However, strptime does not check for the coherence of multiple
-elements. For instance, if elements ``Ymd`` and ``j`` correspond to different
-dates, one of them will be chosen and the other ignored (as far as I know, this
-is undefined behavior).
+be raised. However, strptime does not check for the coherence across elements.
+For instance, if elements ``Ymd`` and ``j`` correspond to different dates, one
+of them will be chosen and the other ignored (as far as I know, this is
+undefined behavior).
 
 .. _default_date:
 

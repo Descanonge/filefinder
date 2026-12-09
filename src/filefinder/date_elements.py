@@ -6,7 +6,7 @@
     class attributes). This could be enforced by only using class methods, but I am
     using instances and bound methods as it is slightly more convenient. This does not
     change much as the package only accesses date elements via the registry, so
-    modifiying the instance there will propagate correctly.
+    modifying the instance there will propagate correctly.
 """
 
 # ruff: file-ignore[N801]
@@ -62,7 +62,7 @@ class DateElements:
 
     @classmethod
     def all_contains(cls, keys: Iterable[str]) -> set[str]:
-        """Set of the datetime arguments that can be infered from multiple elements."""
+        """Set of the datetime arguments that can be inferred from multiple elements."""
         contains = set()
         for key in keys:
             contains |= set(cls.get(key).contains)
@@ -144,7 +144,7 @@ class DateElement:
         Returns
         -------
         update
-            Dictionnary of elements to add or change.
+            Dictionary of elements to add or change.
         """
         return {self.key: s}
 

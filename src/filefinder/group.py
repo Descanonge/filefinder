@@ -156,7 +156,7 @@ class GroupSpecs:
     def create_group(self) -> Group:
         """Create corresponding group object.
 
-        Disptach to correct Group subclass.
+        Dispatch to correct Group subclass.
         """
         if not self.name:
             raise GroupParseError(f"Group name cannot be empty ({self.definition}).")
@@ -397,7 +397,7 @@ class Group:
 class FormatGroup(Group):
     """Group that uses a format string.
 
-    Specific synax: ``fmt=<format string>``. If neither ``fmt`` nor ``rgx`` are passed,
+    Specific syntax: ``fmt=<format string>``. If neither ``fmt`` nor ``rgx`` are passed,
     will default to a ``s`` format with regular expression ``.*?`` (equivalent to a
     ``*`` glob wildcard).
 

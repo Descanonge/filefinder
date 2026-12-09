@@ -184,7 +184,7 @@ class TestCreation:
     @pytest.mark.parametrize(
         "definition",
         [
-            "normal_defintion:fmt=d",
+            "normal_definition:fmt=d",
             "paren(in_name):fmt=0d",
             "paren_in_bool:bool=(opt1):opt2",
             "paren_in_rgx:rgx=(?:barr)",
@@ -1101,12 +1101,12 @@ class TestFileScan:
     )
     def test_permission_warning(self, tmp_path: Path) -> None:
         tmp_dir = TmpDirectory(tmp_path)
-        tmp_dir.create_dir("inacessible")
+        tmp_dir.create_dir("inaccessible")
         tmp_dir.create_file("inacessible/a.txt")
 
-        (tmp_dir.base_dir / "inacessible").chmod(0)
+        (tmp_dir.base_dir / "inaccessible").chmod(0)
 
-        finder = Finder("inacessible/%(a:rgx=a).txt", root=tmp_dir.base_dir)
+        finder = Finder("inaccessible/%(a:rgx=a).txt", root=tmp_dir.base_dir)
         with pytest.warns(UserWarning):
             finder.find_files()
 

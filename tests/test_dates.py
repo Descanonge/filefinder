@@ -440,9 +440,7 @@ class TestDateParser:
             GroupMatch(Group.from_string("Y"), "2000"),
             GroupMatch(Group.from_string("not_a_date_group:fmt=d"), "5"),
         ]
-        with pytest.raises(
-            ValueError, match=r"'not_a_date_group' is not a date group."
-        ):
+        with pytest.raises(ValueError, match=r"is not a date group."):
             DateParser(matches).parse()
 
     def test_duplicate_groups(self) -> None:

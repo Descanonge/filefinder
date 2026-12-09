@@ -71,18 +71,7 @@ class GroupSpecs:
 
     def __repr__(self) -> str:
         out = {}
-        for attr in [
-            "name",
-            "fmt",
-            "bool",
-            "enum",
-            "rgx",
-            "pre",
-            "post",
-            "opt",
-            "date_name",
-            "date_element",
-        ]:
+        for attr in ["name", *self.KEYVALS, *self.FLAGS]:
             value = getattr(self, attr)
             if value is not None:
                 out[attr] = value
@@ -236,12 +225,7 @@ class Group:
         """Regex."""
 
     def __repr__(self) -> str:
-        """Human readable information."""
-        return "\n".join([super().__repr__(), self.__str__()])
-
-    def __str__(self) -> str:
-        """Human readable information."""
-        return self.name
+        return f"{self.__class__.__name__}[{self.name}]"
 
     @classmethod
     def from_specs(cls, specs: GroupSpecs) -> Self:
@@ -435,6 +419,9 @@ class FormatGroup(Group):
 
         super().__init__(name, rgx=rgx, **kwargs)
 
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}[{self.name}:{self.format_obj.format_string}]"
+
     @classmethod
     def from_specs(cls, specs: GroupSpecs) -> Self:
         """Create Group object from specs object. Check conflicts."""
@@ -515,6 +502,9 @@ class DateGroup(FormatGroup):
             optional=optional,
             definition=definition,
         )
+
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}[{self.date_name}:{self.name}]"
 
     @classmethod
     def from_specs(cls, specs: GroupSpecs) -> Self:
@@ -610,6 +600,10 @@ class BoolGroup(Group):
             definition=definition,
         )
 
+    def __repr__(self) -> str:
+        options = "|".join(self.options.values())
+        return f"{self.__class__.__name__}[{self.name}:{options}]"
+
     @classmethod
     def from_specs(cls, specs: GroupSpecs) -> Self:
         """Create Group object from specs object. Check conflicts."""
@@ -684,6 +678,10 @@ class EnumGroup(Group):
             rgx = "|".join(re.escape(s) for s in enum)
 
         super().__init__(name, rgx=rgx, **kwargs)
+
+    def __repr__(self) -> str:
+        enum = "|".join(self.enum)
+        return f"{self.__class__.__name__}[{self.name}:{enum}]"
 
     @classmethod
     def from_specs(cls, specs: GroupSpecs) -> Self:

@@ -2,8 +2,8 @@
 
 from importlib.metadata import version
 
-from .dates import make_date_groups
 from .finder import Finder, find, make_filename
+from .group import make_date_groups
 
 __version__ = version("filefinder")
 

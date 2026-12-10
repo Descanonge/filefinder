@@ -25,7 +25,17 @@ from filefinder.group import (
     GroupList,
     GroupParseError,
     GroupSpecs,
+    make_date_groups,
 )
+
+
+def test_make_date_groups() -> None:
+    assert make_date_groups("%Y%m%d%j%F") == "%(Y)%(m)%(d)%(j)%(F)"
+    assert (
+        make_date_groups("%Y%m%d%j%F", name="a")
+        == "%(Y:date=a)%(m:date=a)%(d:date=a)%(j:date=a)%(F:date=a)"
+    )
+    assert make_date_groups("%Y%m%dT%H:%M:%S") == "%(Y)%(m)%(d)T%(H):%(M):%(S)"
 
 
 class TestGroupSpecsParsing:

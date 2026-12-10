@@ -25,38 +25,6 @@ def _has_all_keys(d: Mapping, keys: Sequence) -> bool:
     return len(set(keys) & d.keys()) == len(keys)
 
 
-def make_date_groups(date_format: str, name: str = "") -> str:
-    """Create a pattern string for multiple dates groups.
-
-    Parameters
-    ----------
-    date_format
-        A date format as given to strftime, with each group marked with a percent sign
-        followed a default element ('%Y' for instance).
-    name
-        Name of all the date groups. Can be left empty.
-
-    Example
-    -------
-    >>> make_date_groups("%Y%m%d", name="start")
-    "%(start__Y)%(start__m)%(start__d)"
-    >>> make_date_groups("%Y-%m-%d %H:%M:%S")
-    "%(Y)%(m)%(d) %(H):%(M):%(S)"
-    """
-    if name:
-        name = f"{name}__"
-
-    def replace(match: re.Match) -> str:
-        group = match.group(1)
-        if group == "%":
-            return "%"
-        if group in DATE_ELEMENTS:
-            return f"%({name}{group})"
-        raise KeyError(f"Unknown datetime key '{match.group(0)}'.")
-
-    return re.sub("%([a-zA-Z%])", replace, date_format)
-
-
 class DateParser:
     """Parse date from matches.
 

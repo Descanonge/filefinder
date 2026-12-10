@@ -822,3 +822,32 @@ class GroupList:
             "%(Y)-%(m)-%(d)" -> {"date"}
         """
         return {g.date_name for g in self.groups if isinstance(g, DateGroup)}
+
+
+def make_date_groups(date_format: str, name: str = "") -> str:
+    """Create a pattern string for multiple dates groups.
+
+    Parameters
+    ----------
+    date_format
+        A date format as given to strftime, with each group marked with a percent sign
+        followed a default element ('%Y' for instance).
+    name
+        Name of all the date groups. Can be left empty.
+
+    Example
+    -------
+    >>> make_date_groups("%Y%m%d", name="start")
+    "%(start__Y)%(start__m)%(start__d)"
+    >>> make_date_groups("%Y-%m-%d %H:%M:%S")
+    "%(Y)%(m)%(d) %(H):%(M):%(S)"
+    """
+
+    def replace(match: re.Match) -> str:
+        spec = match.group(1)
+        if name:
+            spec += f":date={name}"
+        return f"%({spec})"
+
+    rgx = "|".join(DATE_ELEMENTS.keys())
+    return re.sub(f"%({rgx})", replace, date_format)

@@ -1,45 +1,51 @@
 
+.. role:: python(code)
+    :language: python
+
 Handling dates
 --------------
 
 When working with dates, it is necessary to deal with multiple individual
 elements: year, month, day, etc. The package makes this easier by allowing to
-specify quickly date elements in the pattern and to refer to multiple elements
+quickly specify date elements in the pattern and to refer to multiple elements
 as a single pseudo-group.
 
-Date groups
-===========
+When creating groups from a pattern, FileFinder can create groups that
+correspond to a specific **date element**. Multiple date groups with the same
+**date name** can be managed as a single pseudo-group when fixing, filtering,
+parsing, or generating filenames.
 
-When creating groups from a pattern, FileFinder may consider some groups as
-corresponding to a specific **date element** depending on their name, either if:
+.. seealso::
 
-- the name is of the form ``<date name>__<date element>`` (double underscore)
-- or the name is a registered date element (then date name is "date")
+    See :ref:`date-groups` for details on how to create and address date groups.
 
-The date element will dictate the regex and format string used for that group
-(unless overridden by the :ref:`fmt <fmt>` and :ref:`rgx <rgx>` properties).
-Multiple groups with the same date name can be managed as a single pseudo-group.
-For instance when fixing::
+For instance, in the following pattern we can manage all date groups with the
+"date" pseudo-group::
 
-    finder = Finder("%(Y)-%(m)-%(d).txt")
-    finder.fix(date=datetime(2000, 1, 1))
-    # is equivalent to
-    finder.fix(Y=2000, m=1, d=1)
+    from filefinder import Finder
 
-    finder = Finder("%(start__Y)-%(start__m)-%(start__d).txt")
-    finder.fix(start=datetime(2000, 1, 1))
-    # is equivalent to
-    finder.fix(start__Y=2000, start__m=1, start__d=1)
+    finder = Finder("Daly_%(Y)-%(m)-%(d).txt")
 
-.. note::
+when fixing and filtering::
 
-   Creating many date groups can be a bit verbose, so the function
-   :func:`.make_date_groups` helps mitigate this problem::
+    import datetime as dt
+    finder.fix(date=dt.date(1921, 4, 16))
+    finder.add_group_filter(date=lambda d: d > dt.datetime(1900, 1, 1))
 
-        >>> make_date_groups("%Y%m%d", name="start")
-        "%(start__Y)%(start__m)%(start__d)"
-        >>> make_date_groups("%Y-%m-%d %H:%M:%S")
-        "%(Y)%(m)%(d) %(H):%(M):%(S)"
+or when parsing the date::
+
+    >>> filematch = finder.find_matches("A_2003-10-23.txt")
+    >>> filematch["date"]
+    datetime.datetime(2003, 10, 23, 0, 0)
+
+
+If we have multiple dates in a single filename we may need multiple dates that
+can be managed independently::
+
+    >>> finder = Finder("Ada_%(F:date=birth)_%(F:date=death).txt")
+    >>> filematch = finder.find_matches("Ada_1815-12-10_1852-11-27.txt")
+    >>> filematch["birth"]
+    datetime.datetime(1815, 12, 10, 0, 0)
 
 .. _date-elements:
 
@@ -84,7 +90,7 @@ subclass that defines a :attr:`~.DateElement.key` attribute will be stored in
 the :class:`~.DATE_ELEMENTS` registry with that key. They will automatically be
 available in group definition and date parsing. Existing date elements objects
 can also be directly modified. For instance to change the default regex:
-``DATE_ELEMENTS["Y"].regex = ...``
+:python:`DATE_ELEMENTS["Y"].regex = ...`
 
 .. _date-parsing:
 
@@ -94,8 +100,8 @@ Date parsing
 FileFinder can create :class:`~datetime.datetime` objects from matches
 corresponding to date groups. For instance::
 
-    >>> finder = Finder("%(Y)_%(m)_%(d).txt")
-    >>> filematch = finder.find_matches("2026_11_20.txt")
+    >>> finder = Finder("%(Y)-%(m)-%(d).txt")
+    >>> filematch = finder.find_matches("2026-11-20.txt")
     >>> filematch["date"]
     datetime.datetime(2026, 11, 20, 0, 0)
 
@@ -104,7 +110,7 @@ Or when scanning from disk::
     filematch = finder.matches[0]
     filematch["date"]
 
-The parsing is managed by :class:`.DateParser`, that essentially prepares
+The parsing is managed by :class:`.DateParser`, who essentially prepares
 elements before sending them to :meth:`datetime.datetime.strptime`. Some
 elements may not be available on all platforms, see
 :ref:`strftime-strptime-behavior`.
@@ -136,8 +142,8 @@ value of the year. Missing information can be specified with the
   will be formatted appropriately. They will complete default elements
   corresponding to 1970-01-01 00:00:00 (naive).
 
-For instance: ``default_date=dt.datetime(1950, 1, 1)``, or to get offset-aware
-objects ``default_date={"tzinfo": dt.UTC}``.
+For instance: :python:`default_date=dt.datetime(1950, 1, 1)`, or to get
+offset-aware objects :python:`default_date={"tzinfo": dt.UTC}`.
 
 Timezone
 ++++++++

@@ -1,4 +1,3 @@
-
 .. currentmodule:: filefinder
 
 Usage
@@ -62,7 +61,7 @@ Changing some options may clear the cache:
 Restrict values
 ===============
 
-When scanning for files, which files to keep can be restricted using two main
+When scanning for files, the files to keep can be restricted using two main
 ways: fixing groups to specific values, and/or run arbitrary filters on those
 filenames.
 
@@ -79,13 +78,13 @@ fixed to the same value.
 
 The type of the fix value depend on the :ref:`group type <group-types>`:
 
-* *format group:* any value corresponding to the format (int for 'd' formats,
+* **format group:** any value corresponding to the format (int for 'd' formats,
   str for 's' formats, etc.)
-* *date group:* any value corresponding to the format, or a :mod:`datetime`
+* **date group:** any value corresponding to the format, or a :mod:`datetime`
   object from which the appropriate value will be extracted
-* *boolean group:* a bool selecting the 'true' or 'false' option
-* *enumeration group:* one of the (string) value defined in the enumeration (any
-  other will raise a KeyError)
+* **boolean group:** a bool selecting the 'true' or 'false' option
+* **enumeration group:** one of the (string) value defined in the enumeration
+  (any other will raise a KeyError)
 
 Additionally, groups marked as :ref:`optional <opt>` can be fixed with None, in
 which case they will *not* appear in the filename.
@@ -105,7 +104,7 @@ For instance with the pattern
   >>> finder.fix(depth="[a-z]+", regex=True)
   will be kept as is
 
-We could keep only the files corresponding to january::
+We could keep only the files corresponding to January::
 
   finder.fix(m=1)
 

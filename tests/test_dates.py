@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 from lib import Drawer
 
 from filefinder.date_elements import DATE_ELEMENTS, datetime_to_str, datetime_to_value
-from filefinder.dates import DateParser, make_date_groups
+from filefinder.dates import DateParser
 from filefinder.group import Group
 from filefinder.matches import GroupMatch
 
@@ -46,15 +46,6 @@ def fix_year_windows(date: dt.datetime) -> dt.datetime:
         date = date.replace(year=year, day=day)
 
     return date
-
-
-def test_make_date_groups() -> None:
-    assert make_date_groups("%Y%m%d%j%F") == "%(Y)%(m)%(d)%(j)%(F)"
-    assert (
-        make_date_groups("%Y%m%d%j%F", name="a")
-        == "%(a__Y)%(a__m)%(a__d)%(a__j)%(a__F)"
-    )
-    assert make_date_groups("%Y%m%dT%H:%M:%S") == "%(Y)%(m)%(d)T%(H):%(M):%(S)"
 
 
 class TestDatetimeToStr:

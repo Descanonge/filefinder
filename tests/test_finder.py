@@ -46,12 +46,18 @@ pattern_double = PatternExample(
 )
 pattern_dates = PatternExample(
     pattern=os.sep.join(  # noqa: PTH118
-        ["%(Y)", "%(Y)%(m)%(d)-%(j)_%(date2__Y)%(date2__m)%(date2__d)-%(date2__j).txt"]
+        [
+            "%(Y)",
+            (
+                "%(Y)%(m)%(d)-%(j)_"
+                "%(Y:date=date2)%(m:date=date2)%(d:date=date2)-%(j:date=date2).txt"
+            ),
+        ]
     ),
     names=["Y", "Y", "m", "d", "j", "date2__Y", "date2__m", "date2__d", "date2__j"],
 )
 pattern_datetime = PatternExample(
-    pattern="%(F)_%(H)%(M)%(S)_%(date2__x)_%(date2__T).txt",
+    pattern="%(F)_%(H)%(M)%(S)_%(x:date=date2)_%(T:date=date2).txt",
     names=["F", "H", "M", "S", "date2__x", "date2__T"],
 )
 
@@ -130,7 +136,7 @@ class TestCreation:
         finder = Finder(pattern_datetime.pattern)
         assert finder.get_date_names() == {"date", "date2"}
 
-        finder = Finder("%(start__Y)%(start__j)_%(end__Y)%(end__j)")
+        finder = Finder("%(Y:date=start)%(j:date=start)_%(Y:date=end)%(j:date=end)")
         assert finder.get_date_names() == {"start", "end"}
 
     def test_get_groups(self) -> None:
@@ -170,11 +176,11 @@ class TestCreation:
 
     def test_find_groups_no_spaces(self) -> None:
         # no space between groups
-        pattern = "%(start__Y)%(start__m)"
+        pattern = "%(Y:date=start)%(m:date=start)"
         finder = Finder(pattern)
         assert finder._find_groups(pattern) == [
-            ("start__Y", 0, 10),
-            ("start__m", 11, 21),
+            ("Y:date=start", 0, 14),
+            ("m:date=start", 15, 29),
         ]
 
     @pytest.mark.parametrize(

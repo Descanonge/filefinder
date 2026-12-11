@@ -22,6 +22,9 @@ optional properties, separated by colons (in no particular order):
    |string <fmt>`       |                          |match filenames and format      |
    |                    |                          |values.                         |
    +--------------------+--------------------------+--------------------------------+
+   |:ref:`Date name     |``:date=<date name>``     |Date groups with the same date  |
+   |<date-groups>`      |                          |name can be managed together.   |
+   +--------------------+--------------------------+--------------------------------+
    |:ref:`Boolean       |``:bool=<true>[:<false>]``|Choose between two alternatives.|
    |<bool>`             |                          |The second option (false) can be|
    |                    |                          |omitted when empty.             |
@@ -71,13 +74,13 @@ Group types
 ===========
 
 There are four group types, depending on the group name and the presence of
-mutually exclusive properties ``fmt``, ``bool`` and ``enum``.
+properties ``fmt``, ``bool``, ``enum`` and ``date``.
 
 .. tip::
 
-    If none of these properties are these specified, it will result in a format
-    group accepting anything: ``%(foo)`` is equivalent to
-    ``%(foo:fmt=s:rgx=.*?)`` (like a glob "*" wildcard).
+    If none of these properties are specified, it will result in a format group
+    accepting anything: ``%(foo)`` is equivalent to ``%(foo:fmt=s:rgx=.*?)``
+    (like a glob "*" wildcard).
 
 .. _fmt:
 
@@ -126,23 +129,67 @@ Date groups
 Date groups are format groups that correspond to a specific **date element**
 (year, month, hour, etc). Multiple date groups with the same **date name** can
 be managed as a single pseudo-group.
-A group is considered a date group depending on its name, either if:
 
-- the name is of the form ``<date name>__<date element>`` (double underscore)
-- or the name is a registered date element (then date name is "date")
+A group is considered a date group if its name is a registered element (see
+:ref:`date-elements` for a list). The date name can be specified with
+``:date=<date name>``. If a date name is specified, the group will be renamed
+``<date name>__<date element>`` (with a double underscore). If omitted, the date
+name defaults to "date", and the group will not be renamed.
+
+.. table::
+   :width: 75%
+   :widths: auto
+
+   +-----------------------+---------+------------------+
+   |                       |  Short  | Named            |
+   +=======================+=========+==================+
+   |    **Definition**     | ``Y``   | ``Y:date=start`` |
+   +-----------------------+---------+------------------+
+   | Group name:           | ``Y``   | ``start__Y``     |
+   |  (use to fix that     |         |                  |
+   |  one group)           |         |                  |
+   +-----------------------+---------+------------------+
+   | Date name:            |``date`` | ``start``        |
+   |  (use to fix all      |         |                  |
+   |  related date groups) |         |                  |
+   +-----------------------+---------+------------------+
 
 Date groups can be fixed with a :mod:`datetime` object: the group will extract
 the correct value from the object, and format it using the group's ``fmt``.
+When fixing using the date name, all related groups will be fixed to the
+correct element. For instance::
+
+    finder = Finder("%(Y)%(m)%(d).txt")
+    finder.fix(date=dt.date(1815, 12, 10))
+    # is equivalent to
+    finder.fix(Y=1815, m=12, d=10)
+
+    finder = Finder("%(Y:date=start)%(m:date=start)%(d:date=start).txt")
+    finder.fix(start=dt.date(1815, 12, 10))
+    # is equivalent to
+    finder.fix(start__Y=1815, start__m=12, start__d=10)
 
 If unspecified, the format string ``fmt`` and regular expression ``rgx`` will be
-taken from a list of defaults (see :ref:`date-elements`). Otherwise it will
-behave like a format group (*ie* giving ``fmt`` will generate a regular
-expression unless overridden). There is no guarantee that the date parsing will
-work when using a custom format or regular expression
+taken from a list of defaults. Otherwise it will behave like a format group
+(*ie* giving ``fmt`` will generate a regular expression unless overridden).
+There is no guarantee that the date parsing will work when using a custom format
+or regular expression
 
 See :doc:`handling_dates` for details.
 
 .. tip::
+
+   Creating many date groups can be a bit verbose, so the function
+   :func:`.make_date_groups` helps mitigate this problem::
+
+        >>> make_date_groups("%Y%m%d", name="start")
+        "%(Y:date=start)%(m:date=start)%(d:date=start)"
+
+        >>> make_date_groups("%Y-%m-%d %H:%M:%S")
+        "%(Y)%(m)%(d) %(H):%(M):%(S)"
+
+
+.. note::
 
     As all default date elements have names with a single letter (``Y``, ``m``,
     ``d``, etc.), use multi-character group names to avoid being considered as

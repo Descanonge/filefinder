@@ -89,31 +89,35 @@ class TestGroupSpecsParsing:
     @pytest.mark.parametrize(
         "definition",
         [
-            "",  # empty
-            ":fmt=08d",  # no name
-            "bad:opt=stuff",  # argument given to a flag
-            "bad:discard=stuff",  # unknown property
-            "bad:optional",  # unknown property
-            "bad:format=02d",  # unknown property
-            "bad:fmt=",  # empty value
-            "bad:bool=",  # empty value
-            "bad:enum=",  # empty value
-            "bad:rgx=",  # empty value
-            "bad:pre=:opt",  # empty value
-            "bad:post=",  # empty value
-            "bad:opt:fmt=02d:opt",  # duplicate spec
-            "bad:rgx=foo:rgx=bar",  # duplicate spec
-            "bad:opt:rgx=bar:opt:opt",  # duplicate spec
-            "__Y",  # empty date name
-            "date__",  # empty date element
-            "date__Y__m",  # too many parts
-            "date__Ym",  # not a registered date element
-            "date__O",  # not a registered date element
+            # no name
+            "",
+            ":fmt=08d",
+            # argument given to a flag
+            "bad:opt=stuff",
+            # unknown property
+            "bad:discard=stuff",
+            "bad:optional",
+            "bad:format=02d",
+            # empty value
+            "bad:fmt=",
+            "bad:bool=",
+            "bad:enum=",
+            "bad:rgx=",
+            "bad:pre=:opt",
+            "bad:post=",
+            # duplicate spec
+            "bad:opt:fmt=02d:opt",
+            "bad:rgx=foo:rgx=bar",
+            "bad:opt:rgx=bar:opt:opt",
         ],
     )
     def test_bad_definitions(self, definition: str) -> None:
         with pytest.raises(GroupParseError):
             GroupSpecs.from_string(definition)
+
+    def test_bad_date_definition(self) -> None:
+        with pytest.raises(KeyError):
+            GroupSpecs.from_string("bad:date=start")
 
     @given(ref=StGroup.group())
     @examples.test
@@ -186,21 +190,22 @@ class TestGroupFromString:
         assert grp.regex == "SST|SSH|u"
 
     @pytest.mark.parametrize(
-        "definition,date_name,element_key,expected_rgx,expected_fmt",
+        "definition,name,date_name,element_key,expected_rgx,expected_fmt",
         [
-            ("Y", "date", "Y", r"\d{4}", "04d"),
-            ("m", "date", "m", r"\d\d", "02d"),
-            ("d", "date", "d", r"\d\d", "02d"),
-            ("F", "date", "F", r"\d{4}-\d\d-\d\d", "s"),
-            ("x", "date", "x", r"\d{8}", "s"),
-            ("T", "date", "T", r"\d{6}", "s"),
-            ("start__Y", "start", "Y", r"\d{4}", "04d"),
-            ("start__m", "start", "m", r"\d\d", "02d"),
+            ("Y", "Y", "date", "Y", r"\d{4}", "04d"),
+            ("m", "m", "date", "m", r"\d\d", "02d"),
+            ("d", "d", "date", "d", r"\d\d", "02d"),
+            ("F", "F", "date", "F", r"\d{4}-\d\d-\d\d", "s"),
+            ("x", "x", "date", "x", r"\d{8}", "s"),
+            ("T", "T", "date", "T", r"\d{6}", "s"),
+            ("Y:date=start", "start__Y", "start", "Y", r"\d{4}", "04d"),
+            ("m:date=start", "start__m", "start", "m", r"\d\d", "02d"),
         ],
     )
     def test_date_groups(
         self,
         definition: str,
+        name: str,
         date_name: str,
         element_key: str,
         expected_rgx: str,
@@ -208,6 +213,7 @@ class TestGroupFromString:
     ) -> None:
         grp = Group.from_string(definition)
         assert isinstance(grp, DateGroup)
+        assert grp.name == name
         assert grp.date_name == date_name
         assert grp.date_element is DATE_ELEMENTS[element_key]
         # defaults come from the date element unless overridden
@@ -705,18 +711,23 @@ class TestFixUnfix:
         with pytest.raises(TypeError):
             grp.fix(["a", 3])
 
-    def test_fix_date_group_with_datetime(self) -> None:
-        grp = Group.from_string("start__Y")
+    @pytest.mark.parametrize(
+        "definition,value",
+        [
+            ("Y", 2012),
+            ("F", "2012-05-03"),
+            ("Y:date=start", 2012),
+            ("F:date=end", "2012-05-03"),
+        ],
+    )
+    def test_fix_date_group_with_datetime(self, definition: str, value: Any) -> None:
+        grp = Group.from_string(definition)
         grp.fix(dt.datetime(2012, 5, 3))
-        assert_fixed(grp, 2012, "value")
+        assert_fixed(grp, value, "value")
 
-        grp = Group.from_string("m")
+        grp.unfix()
         grp.fix(dt.date(2012, 5, 3))
-        assert_fixed(grp, 5, "value")
-
-        grp = Group.from_string("F")
-        grp.fix(dt.datetime(2012, 5, 3))
-        assert_fixed(grp, "2012-05-03", "value")
+        assert_fixed(grp, value, "value")
 
     def test_fix_date_group_with_list_of_dates(self) -> None:
         grp = Group.from_string("m")
@@ -799,7 +810,7 @@ class TestParse:
 
     def test_parse_date_group(self) -> None:
         assert Group.from_string("Y").parse("2012") == 2012
-        assert Group.from_string("start__m:pre=_").parse("_05") == 5
+        assert Group.from_string("m:date=start:pre=_").parse("_05") == 5
         assert Group.from_string("F").parse("2012-05-03") == "2012-05-03"
 
 
@@ -886,8 +897,8 @@ class TestGroupSelection:
             Group.from_string("foo:fmt=s"),
             Group.from_string("Y"),
             Group.from_string("m"),
-            Group.from_string("start__Y"),
-            Group.from_string("start__m"),
+            Group.from_string("Y:date=start"),
+            Group.from_string("m:date=start"),
         ]
         return groups
 

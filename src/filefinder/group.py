@@ -25,29 +25,31 @@ class GroupParseError(Exception):
 class GroupSpecs:
     """Parse and validate definition."""
 
-    KEYVALS: ClassVar[list[str]] = ["fmt", "bool", "enum", "rgx", "pre", "post"]
+    KEYVALS: ClassVar[list[str]] = ["fmt", "date", "bool", "enum", "rgx", "pre", "post"]
     """Specs in the group definition that correspond to key-values."""
     FLAGS: ClassVar[list[str]] = ["opt"]
     """Specs in the group definition that correspond to flags."""
     DEF_PATTERN: ClassVar[re.Pattern] = re.compile(
         "(?P<name>[^:]+)(?:"
-        "(?P<fmt>:fmt.*?)"
+        "(?P<fmt>:fmt=.*?)"
+        "|(?P<date>:date=.*?)"
         "|(?P<bool>:bool=.*?(?::.*?)??)"
         "|(?P<enum>:enum=.*?)"
         "|(?P<rgx>:rgx=.*?)"
         "|(?P<pre>:pre=.*?)"
         "|(?P<post>:post=.*?)"
         "|(?P<opt>:opt)"
-        "){,6}"
+        "){,7}"
     )
     """Regex pattern to find definition specs."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         name: str,
         *,
         definition: str = "",
         fmt: str | None = None,
+        date: str | None = None,
         bool: Mapping[bool, str] | None = None,  # noqa: A002
         enum: Sequence[str] | None = None,
         rgx: str | None = None,
@@ -55,9 +57,11 @@ class GroupSpecs:
         post: str | None = None,
         opt: bool = False,
     ) -> None:
+
         self.definition = definition
         self.name = name
         self.fmt = fmt
+        self.date = date
         self.bool = None if bool is None else dict(bool)
         self.enum = None if enum is None else list(enum)
         self.rgx = rgx
@@ -65,9 +69,14 @@ class GroupSpecs:
         self.post = post
         self.opt = opt
 
-        self.date_name: str | None = None
         self.date_element: DateElement | None = None
-        self.name_to_date_element()
+        self.date_name: str | None = None
+
+        if self.name in DATE_ELEMENTS or date is not None:
+            self.date_element = DATE_ELEMENTS[name]
+            self.date_name = date if date is not None else "date"
+            if date is not None:
+                self.name = f"{self.date_name}__{self.date_element.key}"
 
     def __repr__(self) -> str:
         out = {}
@@ -117,30 +126,6 @@ class GroupSpecs:
         specs_obj = cls(**specs, definition=definition)  # pyrefly: ignore[bad-argument-type]
         logger.debug("Parsed group definition %s to specs %s.", definition, specs_obj)
         return specs_obj
-
-    def name_to_date_element(self) -> None:
-        """Find date name and date element from group name.
-
-        Set attributes from either a name of the form `<date_name>__<date_element>` or
-        if the name is a registered date element.
-        """
-        if "__" in self.name:
-            parts = self.name.split("__")
-            if len(parts) != 2 or not parts[0]:
-                raise GroupParseError(
-                    f"Invalid group name '{self.name}'. "
-                    f"Use format '<date name>__<date element>' ({self.definition}).",
-                )
-            self.date_name, date_element = parts
-            if date_element not in DATE_ELEMENTS:
-                raise GroupParseError(
-                    f"'{self.date_element}' is not a registered date element "
-                    f"({self.definition})."
-                )
-            self.date_element = DATE_ELEMENTS[date_element]
-        elif self.name in DATE_ELEMENTS:
-            self.date_name = "date"
-            self.date_element = DATE_ELEMENTS[self.name]
 
     def create_group(self) -> Group:
         """Create corresponding group object.
@@ -452,11 +437,8 @@ class FormatGroup(Group):
 class DateGroup(FormatGroup):
     """Group corresponding to a date element.
 
-    Specific syntax is all in the name, either:
-    - name of the form ``<date_name>__<date_element>``,
-    - a registered date element.
-
-    See :doc:`/handling_dates`.
+    Specific syntax is: ``<date element>[:date=<date name>]``. See
+    :doc:`/handling_dates`.
 
     As for other groups, if a format ``fmt`` is given it will be used to generate a
     regex, unless a regex ``rgx`` is given. Otherwise, the corresponding
@@ -502,9 +484,6 @@ class DateGroup(FormatGroup):
             optional=optional,
             definition=definition,
         )
-
-    def __repr__(self) -> str:
-        return f"{self.__class__.__name__}[{self.date_name}:{self.name}]"
 
     @classmethod
     def from_specs(cls, specs: GroupSpecs) -> Self:
@@ -769,7 +748,11 @@ class GroupList:
                 i
                 for i, group in enumerate(self.groups)
                 if key == group.name
-                or (isinstance(group, DateGroup) and key == group.date_name)
+                or (
+                    isinstance(group, DateGroup)
+                    and key
+                    in {group.date_name, f"{group.date_name}__{group.date_element.key}"}
+                )
             ]
 
             if len(selected) == 0:

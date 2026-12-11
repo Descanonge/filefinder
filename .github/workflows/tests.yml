@@ -8,6 +8,7 @@ on:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -22,12 +23,10 @@ jobs:
           uv sync --dev
 
       - name: Ruff
-        continue-on-error: true
         run: |
           uv run ruff check
 
       - name: Pyrefly
-        continue-on-error: true
         run: |
           uv run pyrefly check
 

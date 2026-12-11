@@ -45,31 +45,47 @@ groups, similarly to a regular expression. Once setup, it can:
 Quickstart
 ----------
 
-The following example will find all files with the structure ``Data/depth_[depth]/[year]/Temperature_[date].nc``::
+The following example will find all files with the structure ``Data/depth_[depth]/[year]/Temperature_[date].nc``:
 
+.. code:: python
+
+    from filefinder import Finder
     finder = Finder(
-        'depth_%(depth:fmt=.1f)/%(Y)/Temperature_%(Y)%(m)%(d).nc'
+        'depth_%(depth:fmt=.1f)/%(Y)/Temperature_%(Y)%(m)%(d).nc',
         root="/.../Data"
     )
     files = finder.get_files()
 
 We can restrict the values of some parameters, for instance if we only want the
-files for January::
+files for January:
+
+.. code:: python
 
     finder.fix(m=1)
     files = finder.get_files()
 
-Or we can apply more complicated filters::
+Or we can apply more complicated filters:
+
+.. code:: python
 
     finder.add_group_filter("m", lambda m: m % 2 == 0)
 
-We can retrieve values parsed from found files::
+We can retrieve values parsed from files found on disk:
 
-    filematch = finder.matches[0]
-    filematch["depth"]  # a float
-    filematch["date"]  # a datetime object
+.. code:: python
 
-By supplying values for all parameters, we can generate a filename::
+    >>> filematch = finder.matches[0]  # first file on disk
+    # or for any given file
+    >>> filematch = finder.find_matches("depth_1.5/2012/Temperature_20120101.nc")
+
+    >>> filematch["depth"]
+    1.5 # a float
+    >>> filematch["date"]
+    datetime.datetime(2012, 1, 1, 0, 0)
+
+By supplying values for all parameters, we can generate a filename:
+
+.. code:: python
 
     finder.make_filename(depth=0.5, Y=2000, m=1, d=1)
     # Specifying the month is optional since we already fixed it to 1.

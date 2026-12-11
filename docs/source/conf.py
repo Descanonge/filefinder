@@ -45,12 +45,22 @@ extensions = [
     "sphinx.ext.autosummary",
     "sphinx.ext.napoleon",
     "sphinx_design",
+    "sphinx_codeautolink",
 ]
 
 add_module_names = False
 toc_object_entries_show_parents = "hide"
 
 pygments_style = "default"
+
+## Code autolink
+codeautolink_concat_default = True
+codeautolink_global_preface = "\n".join(
+    [
+        "from filefinder import Finder",
+        "import datetime as dt",
+    ]
+)
 
 ## Autodoc config
 autodoc_typehints = "description"

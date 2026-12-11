@@ -47,9 +47,14 @@ finder.add_group_filter("m", lambda m: m % 2 == 0)
 
 We can retrieve values parsed from found files:
 ``` python
-filematch = finder.matches[0]
-filematch["depth"]  # a float
-filematch["date"]  # a datetime object
+>>> filematch = finder.matches[0]  # first file found on disk
+# or for any given file
+>>> filematch = finder.find_matches("depth_1.5/2012/Temperature_20120101.nc")
+
+>>> filematch["depth"]
+1.5 # a float
+>>> filematch["date"]
+datetime.datetime(2012, 1, 1, 0, 0)
 ```
 
 By supplying values for all parameters, we can generate a filename:

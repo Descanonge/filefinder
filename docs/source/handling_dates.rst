@@ -20,19 +20,25 @@ parsing, or generating filenames.
     See :ref:`date-groups` for details on how to create and address date groups.
 
 For instance, in the following pattern we can manage all date groups with the
-"date" pseudo-group::
+"date" pseudo-group:
+
+.. code:: python
 
     from filefinder import Finder
 
     finder = Finder("Daly_%(Y)-%(m)-%(d).txt")
 
-when fixing and filtering::
+when fixing and filtering:
+
+.. code:: python
 
     import datetime as dt
     finder.fix(date=dt.date(1921, 4, 16))
     finder.add_group_filter(date=lambda d: d > dt.datetime(1900, 1, 1))
 
-or when parsing the date::
+or when parsing the date:
+
+.. code:: python
 
     >>> filematch = finder.find_matches("A_2003-10-23.txt")
     >>> filematch["date"]
@@ -40,7 +46,9 @@ or when parsing the date::
 
 
 If we have multiple dates in a single filename we may need multiple dates that
-can be managed independently::
+can be managed independently:
+
+.. code:: python
 
     >>> finder = Finder("Ada_%(F:date=birth)_%(F:date=death).txt")
     >>> filematch = finder.find_matches("Ada_1815-12-10_1852-11-27.txt")
@@ -98,14 +106,18 @@ Date parsing
 ============
 
 FileFinder can create :class:`~datetime.datetime` objects from matches
-corresponding to date groups. For instance::
+corresponding to date groups. For instance:
+
+.. code:: python
 
     >>> finder = Finder("%(Y)-%(m)-%(d).txt")
     >>> filematch = finder.find_matches("2026-11-20.txt")
     >>> filematch["date"]
     datetime.datetime(2026, 11, 20, 0, 0)
 
-Or when scanning from disk::
+Or when scanning from disk:
+
+.. code:: python
 
     filematch = finder.matches[0]
     filematch["date"]

@@ -1,4 +1,7 @@
 
+.. role:: python(code)
+    :language: python
+
 .. currentmodule:: filefinder
 
 Pattern
@@ -62,11 +65,14 @@ that group when fixing groups or retrieving matches.
 Groups are found within the pattern using the parameter
 :class:`group_delimiters<.Finder>`, a tuple of the form 'prefix, start, end' (by
 default ``('%', '(', ')')``). The *start* and *end* must be balanced (no
-parenthesis left open for instance). The prefix can be empty. For instance::
+parenthesis left open for instance). The prefix can be empty. For instance:
 
-  Finder(
-    "parameter_{param:fmt=04}_{Y}-{m}-{d}.txt", group_delimiters=('', '{', '}'),
-  )
+.. code:: python
+
+    Finder(
+        "parameter_{param:fmt=04}_{Y}-{m}-{d}.txt",
+        group_delimiters=('', '{', '}'),
+    )
 
 .. _group-types:
 
@@ -95,17 +101,21 @@ It's easy as ``scale_%(scale:fmt=.1f)`` which will match ``scale_15.0`` or
 ``scale_-5.6``.
 
 Because we know how to format a value into a string we can fix the group
-directly with a value::
+directly with a value:
 
-  finder.fix(scale=15.)
-  # or
-  finder.make_filename(scale=2.5)
+.. code:: python
 
-In the opposite direction, we can retrieve a value from a filename::
+    finder.fix(scale=15.)
+    # or
+    finder.make_filename(scale=2.5)
 
-  >>> matches = finder.find_matches('scale_2.5')
-  >>> matches['scale']
-  2.5  # a float
+In the opposite direction, we can retrieve a value from a filename:
+
+.. code:: python
+
+    >>> matches = finder.find_matches('scale_2.5')
+    >>> matches['scale']
+    2.5  # a float
 
 .. warning::
 
@@ -157,17 +167,19 @@ name defaults to "date", and the group will not be renamed.
 Date groups can be fixed with a :mod:`datetime` object: the group will extract
 the correct value from the object, and format it using the group's ``fmt``.
 When fixing using the date name, all related groups will be fixed to the
-correct element. For instance::
+correct element. For instance:
 
-    finder = Finder("%(Y)%(m)%(d).txt")
-    finder.fix(date=dt.date(1815, 12, 10))
-    # is equivalent to
-    finder.fix(Y=1815, m=12, d=10)
+.. code:: python
 
-    finder = Finder("%(Y:date=start)%(m:date=start)%(d:date=start).txt")
-    finder.fix(start=dt.date(1815, 12, 10))
+    finder = Finder("AE_%(Y)%(m)%(d).txt")
+    finder.fix(date=dt.date(1988, 11, 6))
     # is equivalent to
-    finder.fix(start__Y=1815, start__m=12, start__d=10)
+    finder.fix(Y=1988, m=11, d=6)
+
+    finder = Finder("AE_%(Y:date=start)%(m:date=start)%(d:date=start).txt")
+    finder.fix(start=dt.date(1988, 11, 6))
+    # is equivalent to
+    finder.fix(start__Y=1988, start__m=11, start__d=6)
 
 If unspecified, the format string ``fmt`` and regular expression ``rgx`` will be
 taken from a list of defaults. Otherwise it will behave like a format group
@@ -180,8 +192,11 @@ See :doc:`handling_dates` for details.
 .. tip::
 
    Creating many date groups can be a bit verbose, so the function
-   :func:`.make_date_groups` helps mitigate this problem::
+   :func:`.make_date_groups` helps mitigate this problem:
 
+   .. code:: python
+
+        >>> from filefinder import make_date_groups
         >>> make_date_groups("%Y%m%d", name="start")
         "%(Y:date=start)%(m:date=start)%(d:date=start)"
 
@@ -201,7 +216,9 @@ Boolean group
 +++++++++++++
 
 A boolean group allows to easily select between two *strings*. It is specified
-as ``:bool=<true>[:<false>]``.  It can be fixed with a boolean.
+as ``:bool=<true>[:<false>]``.  It can be fixed with a boolean:
+
+.. code:: python
 
     >>> finder = Finder("my_file_%(is_good:bool=good:bad).txt")
     >>> finder.make_filename(is_good=True)
@@ -212,7 +229,7 @@ as ``:bool=<true>[:<false>]``.  It can be fixed with a boolean.
 The second option (false) can be omitted if empty. For example
 ``my_file%(special:bool=_special).txt`` would match both "my_file.txt" and
 "my_file_special.txt". We can select only 'special' files using
-``finder.fix(special=True)``.
+:python:`finder.fix(special=True)`.
 
 
 .. _enum:
@@ -224,7 +241,9 @@ An enumeration group allows to select among a restricted list of strings. It is
 specified as ``:enum=a|b|c``. It can only be fixed with a member of the
 enumeration.
 
-For instance, if we want to restrict to a given set of variables::
+For instance, if we want to restrict to a given set of variables:
+
+.. code:: python
 
     >>> finder = Finder("%(var:enum=SST|SSH|u|v).txt")
     >>> finder.fix(var="SST")
@@ -248,7 +267,9 @@ For instance, ``A%(param:fmt=d:opt).txt`` would match "A.txt" and "A0.txt".
 If the group is not present, the parsed value will be `None`. When fixed to
 the value `None`, this will only match files without the group (*ie* "A.txt").
 When fixed to multiple values, if (and only if) the values contain None, the
-group stays optional, for instance::
+group stays optional, for instance:
+
+.. code:: python
 
     >>> finder = Finder("A%(param:fmt=02d:opt).txt")
     >>> finder.fix(param=[1, 2])

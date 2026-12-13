@@ -1185,7 +1185,7 @@ class TestFileScan:
         assert finder.get_files() == sorted(files)
 
         finder = Finder(
-            f"A{os.sep}b%(b:fmt=d){re.escape(os.sep)}",
+            f"A{re.escape(os.sep)}b%(b:fmt=d){re.escape(os.sep)}",
             root=tmp_dir.base_dir,
             regex_outside_groups=True,
         )

@@ -1097,6 +1097,20 @@ class TestFileScan:
         )
         self.assert_files(tmp_dir.files)
 
+    def test_regex_outside_groups(self, tmp_path: Path) -> None:
+        self.setup(tmp_path)
+        self.finder = Finder(
+            re.escape(os.sep).join(
+                [
+                    r"\d{4}",
+                    r"test_\d{4}-\d\d-\d\d_%(param:fmt=.1f)%(option:fmt=02d:pre=_:opt).txt",
+                ]
+            ),
+            root=self.tmp_dir.base_dir,
+            regex_outside_groups=True,
+        )
+        self.assert_files(self.tmp_dir.make_filenames())
+
     @pytest.mark.skipif(
         sys.platform == "win32",
         reason="Changing permission does not work on Windows (easily)",

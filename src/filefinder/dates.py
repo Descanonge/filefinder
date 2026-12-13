@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
-import re
+import logging
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, ClassVar
 
@@ -12,6 +12,8 @@ from .group import DateGroup
 
 if TYPE_CHECKING:
     from .matches import GroupMatch
+
+logger = logging.getLogger(__name__)
 
 DefaultDate = dt.datetime | dt.date | Mapping[str, int | str | float | dt.tzinfo]
 """Type for default_date argument."""
@@ -67,6 +69,12 @@ class DateParser:
 
         self.elements: dict[str, str] = self.matches_to_elements()
         """Dictionary of elements names to matched strings."""
+
+        logger.debug(
+            "Parsing from elements %s and default elements %s",
+            self.elements,
+            self.default_elements,
+        )
 
         self.prepare_elements(self.elements)
         self.prepare_elements(self.default_elements)
@@ -143,27 +151,34 @@ class DateParser:
 
         if "s" in elements:
             tz = self.parse_z(elements)
+            logger.debug("Parsing from timestamp %s [tz:%s]", elements["s"], tz)
             return self.parse_s(elements["s"], tz)
 
         date_fmt = "_".join([f"%{elt}" for elt in elements])
         date_str = "_".join(elements.values())
 
+        logger.debug("Parsing date '%s' (%s)", date_str, date_fmt)
+
         return dt.datetime.strptime(date_str, date_fmt)
 
     def parse_z(self, elements: Mapping[str, str]) -> dt.tzinfo | None:
         """Parse timezone."""
-        date_str = []
-        date_fmt = []
+        date_str_list = []
+        date_fmt_list = []
         for elt, value in elements.items():
             if "tzinfo" in DATE_ELEMENTS[elt].contains:
-                date_str.append(value)
-                date_fmt.append(f"%{elt}")
+                date_str_list.append(value)
+                date_fmt_list.append(f"%{elt}")
 
-        if not date_str:
+        if not date_str_list:
             # no element with timezone info
             return None
 
-        date = dt.datetime.strptime("_".join(date_str), "_".join(date_fmt))
+        date_str = "_".join(date_str_list)
+        date_fmt = "_".join(date_fmt_list)
+
+        logger.debug("Parsing timezone '%s' (%s)", date_str, date_fmt)
+        date = dt.datetime.strptime(date_str, date_fmt)
         return date.tzinfo
 
     def parse_s(self, s: str, tz: dt.tzinfo | None) -> dt.datetime:

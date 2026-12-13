@@ -441,7 +441,7 @@ likely example could be that of an optional directory::
   basedir/rest_of_pattern
   basedir/subdir_name/rest_of_pattern
 
-.. tip::
+.. note::
 
    On windows, do not forget to escape the path separator (backslash) and/or use
    raw strings (see :ref:`python docs <string-escape-escaped-char>`):
@@ -452,6 +452,17 @@ likely example could be that of an optional directory::
         Finder(r"A\my_files.txt")
         Finder("A.*\\\\my_files\\.txt", regex_outside_groups=True)
         Finder(r"A.*\\my_files\.txt", regex_outside_groups=True)
+
+.. tip::
+
+   FileFinder is logging information at the DEBUG level about the pattern
+   parsing, file scanning, and date parsing, useful for debugging! Set the
+   logging level in your scripts with:
+
+   .. code:: python
+
+        import logging
+        logging.basicConfig(level=logging.DEBUG)
 
 .. _generate-filenames:
 

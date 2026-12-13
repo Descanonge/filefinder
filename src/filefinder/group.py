@@ -80,7 +80,7 @@ class GroupSpecs:
 
     def __repr__(self) -> str:
         out = {}
-        for attr in ["name", *self.KEYVALS, *self.FLAGS]:
+        for attr in ["name", *self.KEYVALS, *self.FLAGS, "date_name", "date_element"]:
             value = getattr(self, attr)
             if value is not None:
                 out[attr] = value

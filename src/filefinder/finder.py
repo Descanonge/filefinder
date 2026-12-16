@@ -653,7 +653,7 @@ class Finder(GroupList):
         self.clear_cache()
         date_names = self.get_date_names()
         if not keys:
-            keys = tuple(date_names)
+            keys = tuple(date_names | self.get_group_names())
 
         for key in keys:
             if key in date_names:

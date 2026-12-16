@@ -257,8 +257,8 @@ class Finder(GroupList):
     @regex_outside_groups.setter
     def regex_outside_groups(self, regex_outside_groups: bool) -> None:
         if regex_outside_groups != self._regex_outside_groups:
-            self._regex_outside_groups = regex_outside_groups
             self.clear_cache()
+            self._regex_outside_groups = regex_outside_groups
 
     @property
     def scan_everything(self) -> bool:
@@ -276,8 +276,8 @@ class Finder(GroupList):
     @scan_everything.setter
     def scan_everything(self, scan_everything: bool) -> None:
         if scan_everything != self._scan_everything:
-            self._scan_everything = scan_everything
             self.clear_cache()
+            self._scan_everything = scan_everything
 
     @property
     def follow_symlinks(self) -> bool:
@@ -293,8 +293,8 @@ class Finder(GroupList):
     @follow_symlinks.setter
     def follow_symlinks(self, follow_symlinks: bool) -> None:
         if follow_symlinks != self._follow_symlinks:
-            self._follow_symlinks = follow_symlinks
             self.clear_cache()
+            self._follow_symlinks = follow_symlinks
 
     @property
     def file_type(self) -> str:
@@ -315,8 +315,8 @@ class Finder(GroupList):
     @file_type.setter
     def file_type(self, file_type: str) -> None:
         if set(file_type) != set(self._file_type):
-            self._file_type = file_type
             self.clear_cache()
+            self._file_type = file_type
 
     @property
     def group_delimiters(self) -> tuple[str, str, str]:
@@ -547,12 +547,12 @@ class Finder(GroupList):
         if not keys:
             keys = tuple(range(self.n_groups))
 
+        self.clear_cache()
+
         for key in keys:
             groups = self.get_groups(key)
             for g in groups:
                 g.unfix()
-
-        self.clear_cache()
 
     def add_filter(self, func: Callable[..., bool], **kwargs: Any) -> None:
         """Add a filter with which to select scanned files.
@@ -650,6 +650,7 @@ class Finder(GroupList):
             Name of date pseudo-groups to remove filters for. If empty, all group
             filters will be removed.
         """
+        self.clear_cache()
         date_names = self.get_date_names()
         if not keys:
             keys = tuple(date_names)
@@ -660,12 +661,10 @@ class Finder(GroupList):
             else:
                 self.filters.remove_by_group(self.get_groups_indices(key))
 
-        self.clear_cache()
-
     def clear_filters(self) -> None:
         """Remove all filters."""
-        self.filters.clear()
         self.clear_cache()
+        self.filters.clear()
 
     def find_matches(
         self,

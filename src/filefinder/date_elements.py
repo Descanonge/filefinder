@@ -143,10 +143,10 @@ class DateElement:
 class DateElementDateAttr(DateElement):
     """Element is a simple date attribute."""
 
-    date_attr: ClassVar[Literal["year", "month", "day"]]
+    _date_attr: ClassVar[Literal["year", "month", "day"]]
 
     def datetime_to_value(self, date: dt.datetime | dt.date) -> int:
-        return getattr(date, self.date_attr)
+        return getattr(date, self._date_attr)
 
 
 class DateElement_Y(DateElementDateAttr):
@@ -155,7 +155,7 @@ class DateElement_Y(DateElementDateAttr):
     key = "Y"
     regex = r"\d{4}"
     fmt = "04d"
-    date_attr = "year"
+    _date_attr = "year"
     contains = ("year",)
     description = "Year (YYYY)"
 
@@ -166,7 +166,7 @@ class DateElement_m(DateElementDateAttr):
     key = "m"
     regex = r"\d\d"
     fmt = "02d"
-    date_attr = "month"
+    _date_attr = "month"
     contains = ("month",)
     description = "Month (mm)"
 
@@ -177,7 +177,7 @@ class DateElement_d(DateElementDateAttr):
     key = "d"
     regex = r"\d\d"
     fmt = "02d"
-    date_attr = "day"
+    _date_attr = "day"
     contains = ("day",)
     description = "Day (dd)"
 
@@ -186,12 +186,12 @@ class DateElement_d(DateElementDateAttr):
 class DateElementTimeAttr(DateElement):
     """Element is a simple time attribute."""
 
-    time_attr: ClassVar[Literal["hour", "minute", "second", "microsecond"]]
+    _time_attr: ClassVar[Literal["hour", "minute", "second", "microsecond"]]
 
     def datetime_to_value(self, date: dt.datetime | dt.date) -> int:
         if not isinstance(date, dt.datetime):
             raise TypeError
-        return getattr(date, self.time_attr)
+        return getattr(date, self._time_attr)
 
 
 class DateElement_H(DateElementTimeAttr):
@@ -200,7 +200,7 @@ class DateElement_H(DateElementTimeAttr):
     key = "H"
     regex = r"\d\d"
     fmt = "02d"
-    time_attr = "hour"
+    _time_attr = "hour"
     contains = ("hour",)
     description = "Hour, 24-hour clock (HH)"
 
@@ -211,7 +211,7 @@ class DateElement_M(DateElementTimeAttr):
     key = "M"
     regex = r"\d\d"
     fmt = "02d"
-    time_attr = "minute"
+    _time_attr = "minute"
     contains = ("minute",)
     description = "Minute (MM)"
 
@@ -222,7 +222,7 @@ class DateElement_S(DateElementTimeAttr):
     key = "S"
     regex = r"\d\d"
     fmt = "02d"
-    time_attr = "second"
+    _time_attr = "second"
     contains = ("second",)
     description = "Second (SS)"
 
@@ -233,7 +233,7 @@ class DateElement_f(DateElementTimeAttr):
     key = "f"
     regex = r"\d{6}"
     fmt = "06d"
-    time_attr = "microsecond"
+    _time_attr = "microsecond"
     contains = ("microsecond",)
     description = "Microsecond (ffffff)"
 

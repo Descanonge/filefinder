@@ -374,29 +374,35 @@ class Finder(GroupList):
 
     def __repr__(self) -> str:
         """Human readable information (long)."""
+        space = " " * 4
         s = [
             self.__class__.__qualname__,
-            f"root: {self.root}",
-            f"pattern: {self._pattern}",
-            f"regex: {self.get_regex()}",
+            f"{space}root: {self.root}",
+            f"{space}pattern: {self._pattern}",
+            f"{space}regex: {self.get_regex()}",
         ]
 
         fixed_groups = [
-            (i, g._fix[1]) for i, g in enumerate(self.groups) if g._fix is not None
+            (i, g.name, g._fix[1])
+            for i, g in enumerate(self.groups)
+            if g._fix is not None
         ]
         if fixed_groups:
-            s.append("fixed groups:")
-            s += [f"\t fixed #{i} to {v}" for i, v in fixed_groups]
+            s.append(f"{space}fixed groups:")
+            s += [f"{2 * space}{name}:{i} {v}" for i, name, v in fixed_groups]
+
+        if len(self.filters) > 0:
+            s.append(f"{space}filters: {self.filters!r}")
 
         if not self.scanned:
-            s.append("not scanned")
+            s.append(f"{space}not scanned")
         else:
-            s.append(f"scanned: found {len(self._matches)} files")
+            s.append(f"{space}scanned: found {len(self._matches)} files")
         return "\n".join(s)
 
     def __str__(self) -> str:
         """Human readable information (short)."""
-        return f"{self.__class__.__qualname__}: {self.root}/ {self.get_regex()}"
+        return f"{self.__class__.__qualname__}: {self.root}{os.sep} {self.get_regex()}"
 
     @overload
     def get_files(self, *, relative: bool = ..., nested: None = ...) -> list[Path]: ...
@@ -635,7 +641,7 @@ class Finder(GroupList):
         else:
             indices = self.get_groups_indices(key)
             filt = self.filters.add_by_group(
-                func, indices, on_parse_failure=on_parse_failure, **kwargs
+                func, str(key), indices, on_parse_failure=on_parse_failure, **kwargs
             )
 
         if self.scanned:

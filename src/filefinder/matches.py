@@ -43,11 +43,7 @@ class GroupMatch:
 
     def __repr__(self) -> str:
         """Human readable information."""
-        return "\n".join([super().__repr__(), self.__str__()])
-
-    def __str__(self) -> str:
-        """Human readable information."""
-        return f"{self.group!s} = {self.match_str}"
+        return f"{self.group!s} = {self.match_lazy_parsed!r}"
 
     @property
     def match_parsed(self) -> Any | ParseStatus:
@@ -69,6 +65,16 @@ class GroupMatch:
                         str(self.group),
                         str(e),
                     )
+        return self._parsed
+
+    @property
+    def match_lazy_parsed(self) -> Any:
+        """Return parsed value if already parse, matched string otherwise.
+
+        This does not trigger parsing.
+        """
+        if self._parsed is ParseStatus.NOT_PARSED or self._parsed is ParseStatus.FAILED:
+            return self.match_str
         return self._parsed
 
     def can_parse(self) -> bool:
@@ -132,16 +138,17 @@ class FileMatch(GroupList):
 
     def __repr__(self) -> str:
         """Human readable information."""
-        return "\n".join([super().__repr__(), self.__str__()])
+        space = " " * 4
+        return "\n".join(
+            [
+                f"{self.__class__.__name__}[{self.get_filename(relative=True)}]",
+                f"{space}{{{', '.join([str(m) for m in self.matches])}}}",
+            ]
+        )
 
     def __str__(self) -> str:
         """Human readable information."""
-        return "\n".join(
-            [
-                f"from filename: {self.filename!s}",
-                f"{{{', '.join([str(m) for m in self.matches])}}}",
-            ]
-        )
+        return f"FileMatch[{self.get_filename(relative=True)}]"
 
     def __getitem__(self, key: GroupKey) -> Any:
         """Get first parsed value corresponding to key."""

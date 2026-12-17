@@ -124,7 +124,7 @@ class GroupSpecs:
             specs["enum"] = specs["enum"].split("|")
 
         specs_obj = cls(**specs, definition=definition)  # pyrefly: ignore[bad-argument-type]
-        logger.debug("Parsed group definition %s to specs %s.", definition, specs_obj)
+        logger.debug("Parsed group definition '%s' to specs %s.", definition, specs_obj)
         return specs_obj
 
     def create_group(self) -> Group:

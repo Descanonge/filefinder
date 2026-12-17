@@ -39,8 +39,8 @@ class Filter:
         self.name: str = self._get_name()
         """Name of the filter."""
 
-    def __str__(self) -> str:
-        return f"<{self.__class__.__name__}:{self.name}>"
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}[{self.name}]"
 
     def is_valid(self, finder: Finder, filematch: FileMatch) -> bool:
         """Return if the corresponding filename is valid."""
@@ -90,11 +90,14 @@ class FilterByGroup(Filter):
     def __init__(
         self,
         user_func: Callable[..., bool],
+        group_name: str,
         indices: Sequence[int],
         *,
         on_parse_failure: Literal["raise", "pass_unparsed", "pass", "fail"] = "raise",
         **kwargs: Any,
     ) -> None:
+        self.group_name: str = group_name
+        """Corresponding group names. Only use for information / repr."""
         self.indices: list[int] = list(indices)
         """List of group indices to apply this filter upon."""
         self.on_parse_failure = on_parse_failure
@@ -102,9 +105,8 @@ class FilterByGroup(Filter):
         super().__init__(user_func, **kwargs)
 
     def _get_name(self) -> str:
-        name = super()._get_name()
-        indices = ",".join(map(str, self.indices))
-        return f"{indices}:{name}"
+        func_name = super()._get_name()
+        return f"{self.group_name}:{func_name}"
 
     def get_filter_func(self) -> FilterFunc:
         """Return filter function.
@@ -189,6 +191,10 @@ class FilterByDate(Filter):
 
         super().__init__(user_func, **kwargs)
 
+    def _get_name(self) -> str:
+        func_name = super()._get_name()
+        return f"{self.date_name}:{func_name}"
+
     def get_filter_func(self) -> FilterFunc:
         """Return filter function.
 
@@ -244,8 +250,9 @@ class FilterList:
     def __contains__(self, x: Any) -> bool:
         return x in self.filters
 
-    def __str__(self) -> str:
-        return " ".join(map(str, self.filters))
+    def __repr__(self) -> str:
+        inner = ", ".join([repr(f) for f in self.filters])
+        return f"[{inner}]"
 
     def is_valid(self, finder: Finder, filematch: FileMatch) -> bool:
         """Return if the filename is valid.
@@ -263,13 +270,16 @@ class FilterList:
     def add_by_group(
         self,
         func: Callable[..., bool],
+        group_name: str,
         indices: Sequence[int],
         *,
         on_parse_failure: Literal["raise", "pass_unparsed", "pass", "fail"] = "raise",
         **kwargs: Any,
     ) -> FilterByGroup:
         """Add a group filter."""
-        filt = FilterByGroup(func, indices, on_parse_failure=on_parse_failure, **kwargs)
+        filt = FilterByGroup(
+            func, group_name, indices, on_parse_failure=on_parse_failure, **kwargs
+        )
         self.filters.append(filt)
         return filt
 

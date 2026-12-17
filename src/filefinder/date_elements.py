@@ -138,6 +138,14 @@ class DateElement:
         """
         return {self.key: s}
 
+    def _ensure_datetime(self, date: dt.datetime | dt.date) -> dt.datetime:
+        if not isinstance(date, dt.datetime):
+            raise TypeError(
+                f"Element '{self.key}' needs a datetime.datetime object "
+                "to extract time information."
+            )
+        return date
+
 
 ## Date attributes
 class DateElementDateAttr(DateElement):
@@ -189,8 +197,7 @@ class DateElementTimeAttr(DateElement):
     _time_attr: ClassVar[Literal["hour", "minute", "second", "microsecond"]]
 
     def datetime_to_value(self, date: dt.datetime | dt.date) -> int:
-        if not isinstance(date, dt.datetime):
-            raise TypeError
+        date = self._ensure_datetime(date)
         return getattr(date, self._time_attr)
 
 
@@ -300,8 +307,7 @@ class DateElement_I(DateElementStrInt):
     description = "Hour, 12-hour clock (01-12)"
 
     def datetime_to_value(self, date: dt.datetime | dt.date) -> int:
-        if not isinstance(date, dt.datetime):
-            raise TypeError
+        date = self._ensure_datetime(date)
         return super().datetime_to_value(date)
 
 
@@ -365,8 +371,7 @@ class DateElement_p(DateElement):
     description = "AM/PM"
 
     def datetime_to_value(self, date: dt.datetime | dt.date) -> str:
-        if not isinstance(date, dt.datetime):
-            raise TypeError
+        date = self._ensure_datetime(date)
         return "AM" if date.hour < 12 else "PM"
 
 
@@ -379,8 +384,7 @@ class DateElement_P(DateElement):
     description = "am/pm"
 
     def datetime_to_value(self, date: dt.datetime | dt.date) -> str:
-        if not isinstance(date, dt.datetime):
-            raise TypeError
+        date = self._ensure_datetime(date)
         return "am" if date.hour < 12 else "pm"
 
     def prepare(self, s: str, **kwargs: Any) -> dict[str, str]:  # noqa: ARG002
@@ -397,8 +401,7 @@ class DateElement_s(DateElement):
     description = "Timestamp, seconds since epoch (1970-01-01 00:00:00 UTC)"
 
     def datetime_to_value(self, date: dt.datetime | dt.date) -> float:
-        if not isinstance(date, dt.datetime):
-            raise TypeError
+        date = self._ensure_datetime(date)
         if date.tzinfo is None:
             # Assume naive is UTC. timestamp will otherwise take it as local time
             date = date.replace(tzinfo=dt.UTC)
@@ -420,8 +423,7 @@ class DateElement_z(DateElement):
         return super().format(value)
 
     def datetime_to_value(self, date: dt.datetime | dt.date) -> str:
-        if not isinstance(date, dt.datetime):
-            raise TypeError
+        date = self._ensure_datetime(date)
         return date.strftime("%z") if date.tzinfo is not None else "+0000"
 
 
@@ -471,8 +473,7 @@ class DateElement_T(DateElement):
     description = "Time (HHMMSS)"
 
     def datetime_to_value(self, date: dt.datetime | dt.date) -> str:
-        if not isinstance(date, dt.datetime):
-            raise TypeError
+        date = self._ensure_datetime(date)
         return f"{date.hour:02d}{date.minute:02d}{date.second:02d}"
 
     def prepare(self, s: str, **kwargs: Any) -> dict[str, str]:  # noqa: ARG002

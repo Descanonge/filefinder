@@ -419,7 +419,7 @@ class DateElement_z(DateElement):
     def format(self, value: str | dt.tzinfo) -> str:
         if isinstance(value, dt.tzinfo):
             # this allows for passing a timezone object in the default date
-            return self.datetime_to_value(dt.datetime(1970, 0, 0, tzinfo=value))
+            return self.datetime_to_value(dt.datetime(1970, 1, 1, tzinfo=value))
         return super().format(value)
 
     def datetime_to_value(self, date: dt.datetime | dt.date) -> str:

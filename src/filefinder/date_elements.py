@@ -459,7 +459,7 @@ class DateElement_x(DateElement):
         return f"{date.year:04d}{date.month:02d}{date.day:02d}"
 
     def prepare(self, s: str, **kwargs: Any) -> dict[str, str]:  # noqa: ARG002
-        if len(s) < 5:
+        if len(s) < 5 or not s.isdigit():
             raise ValueError(f"Could not parse date '{s}' (expected YYYYmmdd).")
         return {"Y": s[:-4], "m": s[-4:-2], "d": s[-2:]}
 
@@ -477,7 +477,7 @@ class DateElement_T(DateElement):
         return f"{date.hour:02d}{date.minute:02d}{date.second:02d}"
 
     def prepare(self, s: str, **kwargs: Any) -> dict[str, str]:  # noqa: ARG002
-        if len(s) != 6:
+        if len(s) != 6 or not s.isdigit():
             raise ValueError(f"Could not parse time '{s}' (expected HHMMSS).")
         return {"H": s[:2], "M": s[2:4], "S": s[4:]}
 

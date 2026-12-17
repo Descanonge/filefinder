@@ -14,11 +14,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
-from lib import assert_fixed, assert_unfixed
-from lib.tmp_dir import TmpDirectory, TmpDirectoryExample, date_range
+from _pytest.logging import LogCaptureFixture
+from lib import EXAMPLE_DATE, EXAMPLE_DATE_VALUES, assert_fixed, assert_unfixed
+from lib.tmp_dir import TmpDirectory, TmpDirectoryExample
 
 from filefinder import Finder, find, make_filename
 from filefinder.date_elements import DATE_ELEMENTS
+from filefinder.finder import _log_list
 from filefinder.group import Group
 from filefinder.matches import FileMatch, ParseStatus
 
@@ -62,48 +64,6 @@ pattern_datetime = PatternExample(
 )
 
 pattern_examples = [pattern_general, pattern_double, pattern_dates, pattern_datetime]
-
-# Example datetime used to test all date elements, and the expected value and
-# formatted string of each element for that datetime.
-EXAMPLE_DATETIME = dt.datetime(
-    2026,
-    10,
-    22,
-    18,
-    20,
-    43,
-    214733,
-    tzinfo=dt.timezone(dt.timedelta(hours=1, minutes=21)),
-)
-DATE_ELEMENT_VALUES: dict[str, tuple[Any, str]] = {
-    "a": ("Thu", "Thu"),
-    "A": ("Thursday", "Thursday"),
-    "b": ("Oct", "Oct"),
-    "B": ("October", "October"),
-    "d": (22, "22"),
-    "f": (214733, "214733"),
-    "F": ("2026-10-22", "2026-10-22"),
-    "H": (18, "18"),
-    "I": (6, "06"),
-    "j": (295, "295"),
-    "m": (10, "10"),
-    "M": (20, "20"),
-    "p": ("PM", "PM"),
-    "P": ("pm", "pm"),
-    "s": (1792688383.214733, "1792688383.214733"),
-    "S": (43, "43"),
-    "T": ("182043", "182043"),
-    "u": (4, "4"),
-    "U": (42, "42"),
-    "w": (4, "4"),
-    "W": (42, "42"),
-    "x": ("20261022", "20261022"),
-    "Y": (2026, "2026"),
-    "z": ("+0121", "+0121"),
-}
-
-# Default dates used by TmpDirectoryExample (see lib.tmp_dir).
-DEFAULT_DATES = date_range((2000, 1, 1), 15, 50)
 
 
 class TestCreation:
@@ -245,9 +205,14 @@ class TestCreation:
         f = Finder(pattern.pattern, root="data")
         lines = repr(f).splitlines()
         assert lines[0] == "Finder"
-        assert lines[1] == "root: data"
-        assert lines[2] == f"pattern: {pattern.pattern}"
-        assert lines[-1] == "not scanned"
+        assert lines[1] == "    root: data"
+        assert lines[2] == f"    pattern: {pattern.pattern}"
+        assert lines[-1] == "    not scanned"
+
+    def test_finder_str(self) -> None:
+        finder = Finder("A_%(Y)_%(enum:enum=a|b|c).nc", root=Path("root", "dir"))
+        expected = Path("root", "dir", r" A_(\d{4})_(a|b|c)\.nc")
+        assert str(finder) == f"Finder: {expected}"
 
     def test_regex(self) -> None:
         """Test that the correct regex is generated."""
@@ -374,6 +339,12 @@ class TestClearCache:
             finder.group_delimiters = ("", "{{", "}}")
         assert len(finder.groups) == 0
         assert len(finder.filters) == 0
+
+    def test_set_group_delim_bad(self) -> None:
+        finder = self.get_finder()
+
+        with pytest.raises(IndexError):
+            finder.group_delimiters = ("[", "]")  # type: ignore[bad-argument]
 
     def test_set_pattern_properties(self) -> None:
         finder = self.get_finder()
@@ -561,9 +532,9 @@ class TestFixing:
         finder = Finder("_".join(f"%({elt})" for elt in DATE_ELEMENTS))
         groups = {grp.name: grp for grp in finder.groups}
 
-        finder.fix(date=EXAMPLE_DATETIME)
+        finder.fix(date=EXAMPLE_DATE)
 
-        for elt, (value, _) in DATE_ELEMENT_VALUES.items():
+        for elt, (value, _) in EXAMPLE_DATE_VALUES.items():
             assert_fixed(groups[elt], value, "value")
 
     def test_fix_value_in_regex(self) -> None:
@@ -618,11 +589,21 @@ class TestFixing:
 
 
 class TestMatches:
+    DEFAULT_FILENAME = Path("A_05_abc_def", "true.b+&-15.2.txt")
+    DEFAULT_MATCH = {
+        "fmt_int": ("05", 5),
+        "fmt_str": ("abc", "abc"),
+        "custom_rgx": ("def", "def"),
+        "bool": ("true.", True),
+        "enum": ("b+", "b+"),
+        "optional": ("&-15.2", -15.2),
+    }
+
     def get_filematch(
         self, filename: str | Path | None = None
     ) -> tuple[Finder, FileMatch]:
         if filename is None:
-            filename = Path("A_05_abc_def", "true.b+&-15.2.txt")
+            filename = self.DEFAULT_FILENAME
 
         finder = Finder(pattern_general.pattern)
         filematch = finder.find_matches(filename)
@@ -632,16 +613,23 @@ class TestMatches:
 
         return finder, filematch
 
+    def test_filematch_simple(self) -> None:
+        _, filematch = self.get_filematch()
+        assert filematch is not None
+
+    def test_filematch_absolute(self) -> None:
+        filename = Path("root", "dir", "A_05_abc_def", "true.b+&-15.2.txt")
+        finder = Finder(pattern_general.pattern, root=Path("root", "dir"))
+
+        assert finder.find_matches(filename) is None
+        assert finder.find_matches(filename, relative=False) is not None
+
     def test_unparsed(self) -> None:
         """Test accessing unparsed matches."""
         _, filematch = self.get_filematch()
 
-        assert filematch.get_value("fmt_int", parse=False) == "05"
-        assert filematch.get_value("fmt_str", parse=False) == "abc"
-        assert filematch.get_value("custom_rgx", parse=False) == "def"
-        assert filematch.get_value("bool", parse=False) == "true."
-        assert filematch.get_value("enum", parse=False) == "b+"
-        assert filematch.get_value("optional", parse=False) == "&-15.2"
+        for name, (expected, _) in self.DEFAULT_MATCH.items():
+            assert filematch.get_value(name, parse=False) == expected
 
         # Make sure we have not triggered any parsing
         for group_match in filematch.matches:
@@ -651,23 +639,26 @@ class TestMatches:
         """Test parsing values."""
         _, filematch = self.get_filematch()
 
-        assert filematch.get_value("fmt_int") == 5
-        assert filematch.get_value("fmt_str") == "abc"
-        assert filematch.get_value("custom_rgx") == "def"
-        assert filematch.get_value("bool") is True
-        assert filematch.get_value("enum") == "b+"
-        assert filematch.get_value("optional") == -15.2
-
-        assert filematch["fmt_int"] == 5
-        assert filematch["fmt_str"] == "abc"
-        assert filematch["custom_rgx"] == "def"
-        assert filematch["bool"] is True
-        assert filematch["enum"] == "b+"
-        assert filematch["optional"] == -15.2
+        for name, (_, expected) in self.DEFAULT_MATCH.items():
+            assert filematch.get_value(name) == expected
+            assert filematch[name] == expected
 
         # Make sure the parsed value is cached
         for group_match in filematch.matches:
             assert group_match._parsed is not ParseStatus.NOT_PARSED
+
+    def test_lazy_parsed(self) -> None:
+        _, filematch = self.get_filematch()
+
+        assert filematch.matches[0].match_lazy_parsed == "05"
+        assert filematch.matches[1].match_lazy_parsed == "abc"
+        assert filematch.matches[3].match_lazy_parsed == "true."
+
+        # trigger parsing for one group
+        filematch.matches[3].get_match()
+        assert filematch.matches[0].match_lazy_parsed == "05"
+        assert filematch.matches[1].match_lazy_parsed == "abc"
+        assert filematch.matches[3].match_lazy_parsed is True  # type: ignore[unnecessary-comparison]
 
     def test_optional(self) -> None:
         """Test optional group has empty match."""
@@ -720,13 +711,13 @@ class TestMatches:
         assert filematch["date2"] == dt.datetime(2087, 4, 3)
 
     def test_all_date_formats(self) -> None:
-        finder = Finder("_".join(f"%({elt})" for elt in DATE_ELEMENT_VALUES))
-        filename = "_".join(s for _, s in DATE_ELEMENT_VALUES.values())
+        finder = Finder("_".join(f"%({elt})" for elt in EXAMPLE_DATE_VALUES))
+        filename = "_".join(s for _, s in EXAMPLE_DATE_VALUES.values())
         filematch = finder.find_matches(filename)
         assert filematch is not None
-        for elt, (value, _) in DATE_ELEMENT_VALUES.items():
+        for elt, (value, _) in EXAMPLE_DATE_VALUES.items():
             assert filematch[elt] == value
-        assert filematch["date"] == EXAMPLE_DATETIME
+        assert filematch["date"] == EXAMPLE_DATE
 
     def test_default_date(self) -> None:
         finder = Finder("%(m)_%(d)_%(M)")
@@ -796,6 +787,50 @@ class TestMatches:
         f = Finder(pattern.pattern)
         assert f.find_matches("this is very wrong") is None
         assert f.find_matches("") is None
+
+    def test_match_group_repr(self) -> None:
+        _, filematch = self.get_filematch()
+        assert repr(filematch.matches[0]) == "FormatGroup[fmt_int:02d] = '05'"
+        assert repr(filematch.matches[3]) == "BoolGroup[bool:true.|false.] = 'true.'"
+        assert repr(filematch.matches[4]) == "EnumGroup[enum:a|b+|c] = 'b+'"
+
+        # trigger parsing
+        filematch.matches[0].get_match()
+        assert repr(filematch.matches[0]) == "FormatGroup[fmt_int:02d] = 5"
+        assert repr(filematch.matches[3]) == "BoolGroup[bool:true.|false.] = 'true.'"
+        assert repr(filematch.matches[4]) == "EnumGroup[enum:a|b+|c] = 'b+'"
+
+    def test_filematch_str(self) -> None:
+        _, filematch = self.get_filematch()
+        assert str(filematch) == f"FileMatch[{self.DEFAULT_FILENAME}]"
+
+    def test_filematch_repr(self) -> None:
+        finder = Finder("A/%(Y)_%(enum:enum=a|b|c)_%(bool:bool=a:b).txt")
+        filename = "A/2026_a_b.txt"
+        filematch = finder.find_matches(filename)
+        assert filematch is not None
+
+        g0 = "DateGroup[Y:04d] = '2026'"
+        g1 = "EnumGroup[enum:a|b|c] = 'a'"
+        g2 = "BoolGroup[bool:a|b] = 'b'"
+        assert repr(filematch) == "\n".join(
+            [
+                f"FileMatch[{filename}]",
+                f"    {{{g0}, {g1}, {g2}}}",
+            ]
+        )
+
+    def test_iter(self) -> None:
+        finder = Finder("A/%(Y)_%(enum:enum=a|b|c)_%(bool:bool=a:b).txt")
+        filename = "A/2026_a_b.txt"
+        filematch = finder.find_matches(filename)
+        assert filematch is not None
+
+        g0 = "DateGroup[Y:04d] = '2026'"
+        g1 = "EnumGroup[enum:a|b|c] = 'a'"
+        g2 = "BoolGroup[bool:a|b] = 'b'"
+        for group_match, ref in zip(filematch, [g0, g1, g2], strict=True):
+            assert str(group_match) == ref
 
 
 class TestMakeFilename:
@@ -913,6 +948,20 @@ class TestMakeFilename:
             "base", "A_02_a1_b1", "true.b+&0.5.txt"
         )
 
+    def test_fix_regex(self) -> None:
+        finder = Finder(pattern_general.pattern, root="base")
+        finder.fix(enum=".custom.", regex=True)
+        fixes: dict[str, Any] = {
+            "fmt_int": 1,
+            "fmt_str": "a+",
+            "custom_rgx": "b+",
+            "bool": True,
+            "optional": 0.1,
+        }
+        assert finder.make_filename(**fixes) == Path(
+            "base", "A_01_a+_b+", "true..custom.&0.1.txt"
+        )
+
     def test_precedence(self) -> None:
         finder = Finder(pattern_general.pattern, root="base")
 
@@ -992,6 +1041,17 @@ class TestFileScan:
         ):
             assert f == self.tmp_dir.base_dir / f_ref
 
+    def test_files_property(self, tmp_path: Path) -> None:
+        self.setup(tmp_path)
+        assert not self.finder.scanned
+        assert len(self.finder._matches) == 0
+
+        files = self.finder.files
+        assert self.finder.scanned
+        assert len(files) == len(self.tmp_dir.files)
+        for f, f_ref in zip(files, self.tmp_dir.files, strict=False):
+            assert f == self.tmp_dir.base_dir / f_ref
+
     @pytest.mark.parametrize(
         "fixes,expected",
         [
@@ -1005,7 +1065,11 @@ class TestFileScan:
             pytest.param({"param": 5.0}, {"params": []}, id="empty"),
             pytest.param(
                 {"Y": 2001},
-                {"dates": [d for d in DEFAULT_DATES if d.year == 2001]},
+                {
+                    "dates": [
+                        d for d in TmpDirectoryExample.DEFAULT_DATES if d.year == 2001
+                    ]
+                },
                 id="year",
             ),
             pytest.param({"option": None}, {"options": [None]}, id="option_none"),
@@ -1051,6 +1115,12 @@ class TestFileScan:
                 [None, 1, 2],
                 id="option_none_or_gt0",
             ),
+            pytest.param(
+                "date",
+                lambda d: d.month == 1,
+                [d for d in TmpDirectoryExample.DEFAULT_DATES if d.month == 1],
+                id="dates",
+            ),
         ],
     )
     def test_group_filter(
@@ -1074,6 +1144,75 @@ class TestFileScan:
         self.finder.fix(param=[0, 1.5])
         self.finder.add_group_filter("param", lambda x: abs(x) > 0)
         self.assert_files(self.tmp_dir.make_filenames(params=[1.5]))
+
+    def test_new_filter(self, tmp_path: Path) -> None:
+        self.setup(tmp_path)
+        self.assert_files(self.tmp_dir.make_filenames())
+
+        assert self.finder.scanned
+        self.finder.add_group_filter("param", lambda x: abs(x) > 0)
+        assert self.finder.scanned
+
+        # make sure that finder is not actually scanning
+        for f in self.tmp_dir.files:
+            (self.tmp_dir.base_dir / f).unlink()
+
+        self.assert_files(self.tmp_dir.make_filenames(params=[-1.5, 1.5]))
+
+    def test_remove_filters(self, tmp_path: Path) -> None:
+        self.setup(tmp_path)
+        self.finder.add_filter(lambda _, filematch: abs(filematch["param"]) > 0)
+        self.finder.add_group_filter("option", lambda x: x is None or x > 1)
+        self.finder.add_group_filter("date", lambda d: d.month == 1)
+
+        params = [-1.5, 1.5]
+        options = [None, 2]
+        dates = [d for d in TmpDirectoryExample.DEFAULT_DATES if d.month == 1]
+
+        self.assert_files(
+            self.tmp_dir.make_filenames(params=params, options=options, dates=dates)
+        )
+
+        # Remove a single group filter
+        self.finder.remove_group_filters("date")
+        assert not self.finder.scanned
+        self.assert_files(self.tmp_dir.make_filenames(params=params, options=options))
+
+        # remove all group filters
+        self.finder.remove_group_filters()
+        assert not self.finder.scanned
+        assert len(self.finder.filters) == 1
+        self.assert_files(self.tmp_dir.make_filenames(params=params))
+
+        # remove all filters
+        self.finder.clear_filters()
+
+        assert not self.finder.scanned
+        self.assert_files(self.tmp_dir.make_filenames())
+
+    def test_date_filter_pass_unparsed_illegal(self) -> None:
+        finder = Finder("%(Y)%(m)%(d)")
+        with pytest.raises(KeyError, match="Cannot use "):
+            finder.add_group_filter(
+                "date", lambda _: True, on_parse_failure="pass_unparsed"
+            )
+
+    def test_replace_cache(self, tmp_path: Path) -> None:
+        """Check that find_files clears the cache."""
+        tmp_dir = TmpDirectory(tmp_path)
+
+        file1 = tmp_dir.create_file("A_01.txt")
+        file2 = tmp_dir.create_file("A_02.txt")
+
+        finder = Finder("A_%(idx:fmt=02d).txt", root=tmp_dir.base_dir)
+        assert finder.files == [file1, file2]
+
+        file3 = tmp_dir.create_file("A_03.txt")
+        file2.unlink()
+
+        assert finder.files == [file1, file2]
+        finder.find_files()
+        assert finder.files == [file1, file3]
 
     def test_opt_directory(self, tmp_path: Path) -> None:
         """Test having a directory separator in an optional group."""
@@ -1124,6 +1263,28 @@ class TestFileScan:
 
         finder = Finder("inaccessible/%(a:rgx=a).txt", root=tmp_dir.base_dir)
         with pytest.warns(UserWarning):
+            finder.find_files()
+
+    def test_bad_root_dir(self) -> None:
+        finder = Finder(pattern_general.pattern, root=Path("non", "existent", "dir"))
+        with pytest.raises(
+            NotADirectoryError, match=r"^Root directory '.*?' is inaccessible"
+        ):
+            finder.find_files()
+
+    def test_bad_file_type(self, tmp_path: Path) -> None:
+        self.setup(tmp_path)
+        self.finder.file_type = "zf"
+        with pytest.raises(KeyError, match=r"Unknown file type key"):
+            self.finder.find_files()
+
+    def test_separator_in_group_regex_raises(self) -> None:
+        finder = Finder(f"A{os.sep}A%(foo:rgx=abc{os.sep}def).txt")
+        sep = re.escape(os.sep)
+        assert finder.get_regex() == rf"A{sep}A(abc{os.sep}def)\.txt"
+        assert finder.get_regex_subdirs() == ["A", rf"A(abc{os.sep}def)\.txt"]
+
+        with pytest.raises(ValueError):
             finder.find_files()
 
     def test_follow_symlink(self, tmp_path: Path) -> None:
@@ -1347,3 +1508,37 @@ class TestFunctional:
 
         assert make_filename(pattern, root=root, **fixes) == root / expected
         assert make_filename(pattern, root=root, relative=True, **fixes) == expected
+
+
+class TestLogList:
+    def get_lines(self, caplog: LogCaptureFixture) -> list[str]:
+        return [record.message for record in caplog.records]
+
+    @pytest.mark.parametrize(
+        "elements", [["a"], ["a", "b"], ["a", "b", "c"], ["a", "b", "c", "d"]]
+    )
+    def test_log_list_short(
+        self, caplog: LogCaptureFixture, elements: list[str]
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        _log_list(logging.getLogger(), elements)
+        assert self.get_lines(caplog) == [f"\t{elt}" for elt in elements]
+
+    @pytest.mark.parametrize(
+        "elements,expected",
+        [
+            (list("abcde"), ["\ta", "\tb", "\t...", "\te"]),
+            (list("abcdfeg"), ["\ta", "\tb", "\t...", "\tg"]),
+        ],
+    )
+    def test_log_list_long(
+        self, caplog: LogCaptureFixture, elements: list[str], expected: list[str]
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        _log_list(logging.getLogger(), elements)
+        assert self.get_lines(caplog) == expected
+
+    def test_log_list_shorter(self, caplog: LogCaptureFixture) -> None:
+        caplog.set_level(logging.DEBUG)
+        _log_list(logging.getLogger(), ["a", "b", "c", "d"], max_log_lines=3)
+        assert self.get_lines(caplog) == ["\ta", "\t...", "\td"]

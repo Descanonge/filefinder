@@ -55,6 +55,8 @@ class TmpDirectoryExample(TmpDirectory):
     params: list[float]
     options: list[int | None]
 
+    DEFAULT_DATES = date_range((2000, 1, 1), interval=15, size=50)
+
     def __init__(
         self,
         tmp_path: Path,
@@ -68,7 +70,7 @@ class TmpDirectoryExample(TmpDirectory):
         super().__init__(tmp_path, **kwargs)
 
         if dates is None:
-            dates = date_range((2000, 1, 1), interval=15, size=50)
+            dates = list(self.DEFAULT_DATES)
         if params is None:
             params = [-1.5, 0.0, 1.5]
         if options is None:

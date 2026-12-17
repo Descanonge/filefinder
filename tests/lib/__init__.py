@@ -1,9 +1,12 @@
 """General utilities for testing."""
 
+import datetime as dt
+import re
 from collections.abc import Iterable
 from typing import Any, Protocol, TypeVar
 
 import hypothesis.strategies as st
+from _pytest.logging import LogCaptureFixture
 
 from filefinder.group import Group
 
@@ -15,6 +18,46 @@ T = TypeVar("T")
 
 class Drawer(Protocol):
     def __call__(self, strat: st.SearchStrategy[T], /) -> T: ...
+
+
+# Example datetime used to test all date elements, and the expected value and
+# formatted string of each element for that datetime.
+EXAMPLE_DATE = dt.datetime(
+    2026,
+    10,
+    22,
+    18,
+    20,
+    43,
+    214733,
+    tzinfo=dt.timezone(dt.timedelta(hours=1, minutes=21)),
+)
+EXAMPLE_DATE_VALUES: dict[str, tuple[Any, str]] = {
+    "a": ("Thu", "Thu"),
+    "A": ("Thursday", "Thursday"),
+    "b": ("Oct", "Oct"),
+    "B": ("October", "October"),
+    "d": (22, "22"),
+    "f": (214733, "214733"),
+    "F": ("2026-10-22", "2026-10-22"),
+    "H": (18, "18"),
+    "I": (6, "06"),
+    "j": (295, "295"),
+    "m": (10, "10"),
+    "M": (20, "20"),
+    "p": ("PM", "PM"),
+    "P": ("pm", "pm"),
+    "s": (1792688383.214733, "1792688383.214733"),
+    "S": (43, "43"),
+    "T": ("182043", "182043"),
+    "u": (4, "4"),
+    "U": (42, "42"),
+    "w": (4, "4"),
+    "W": (42, "42"),
+    "x": ("20261022", "20261022"),
+    "Y": (2026, "2026"),
+    "z": ("+0121", "+0121"),
+}
 
 
 def text(
@@ -46,6 +89,13 @@ def assert_fixed(
 
 def assert_unfixed(group: Group) -> None:
     assert group._fix is None
+
+
+def assert_log_record(caplog: LogCaptureFixture, pattern: str, level: str) -> None:
+    for record in caplog.records:
+        if record.levelname == level and re.match(pattern, record.message) is not None:
+            return
+    raise AssertionError(f"No log found with pattern '{pattern}' and level '{level}'")
 
 
 def form(fmt: str, value: Any) -> str:

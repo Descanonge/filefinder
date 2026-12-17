@@ -1,11 +1,13 @@
 """Test group features."""
 
 import datetime as dt
+import logging
 from typing import Any
 
 import pytest
+from _pytest.logging import LogCaptureFixture
 from hypothesis import given
-from lib import assert_fixed, assert_unfixed
+from lib import assert_fixed, assert_log_record, assert_unfixed
 from lib.format_generation import FormatSpecs, StFormat
 from lib.group_generation import (
     GroupSpecsDrawn,
@@ -102,6 +104,7 @@ class TestGroupSpecsParsing:
             "bad:fmt=",
             "bad:bool=",
             "bad:enum=",
+            "bad:date=",
             "bad:rgx=",
             "bad:pre=:opt",
             "bad:post=",
@@ -146,6 +149,41 @@ class TestGroupSpecsParsing:
         # str does not fail
         str(specs)
 
+    @pytest.mark.parametrize(
+        "definition,expected_dict",
+        [
+            (
+                "foo:fmt=04d:pre=_:opt",
+                {"name": "foo", "fmt": "04d", "pre": "_", "opt": True},
+            ),
+            (
+                "foo:bool=a:b",
+                {"name": "foo", "bool": {True: "a", False: "b"}, "opt": False},
+            ),
+            (
+                "foo:bool=a",
+                {"name": "foo", "bool": {True: "a", False: ""}, "opt": False},
+            ),
+            ("foo:enum=a|b|c", {"name": "foo", "enum": ["a", "b", "c"], "opt": False}),
+        ],
+    )
+    def test_repr(self, definition: str, expected_dict: dict) -> None:
+        specs = GroupSpecs.from_string(definition)
+        assert repr(specs) == repr(expected_dict)
+
+    def test_log(self, caplog: LogCaptureFixture) -> None:
+        definition = "foo:fmt=04d:pre=_:opt"
+        expected = repr({"name": "foo", "fmt": "04d", "pre": "_", "opt": True})
+
+        caplog.set_level(logging.DEBUG)
+        GroupSpecs.from_string(definition)
+
+        assert_log_record(
+            caplog,
+            f"Parsed group definition '{definition}' to specs {expected}.",
+            "DEBUG",
+        )
+
 
 class TestGroupFromString:
     def test_plain_name_is_fmt_group_matching_anything(self) -> None:
@@ -155,6 +193,14 @@ class TestGroupFromString:
         assert grp.name == "foo"
         assert grp.format_obj.format_string == "s"
         assert grp.regex == ".*?"
+        assert grp.optional is False
+
+    def test_only_regex(self) -> None:
+        grp = Group.from_string("foo:rgx=a")
+        assert isinstance(grp, FormatGroup)
+        assert grp.name == "foo"
+        assert grp.format_obj.format_string == "s"
+        assert grp.regex == "a"
         assert grp.optional is False
 
     def test_fmt_group(self) -> None:
@@ -299,6 +345,21 @@ class TestGroupFromString:
     def test_bool_group_invalid_options(self) -> None:
         with pytest.raises(GroupParseError):
             BoolGroup("foo", options={"not a bool": "x"})  # pyrefly: ignore[bad-assignment]
+
+    @pytest.mark.parametrize(
+        "definition,expected",
+        [
+            ("foo:fmt=05d", "FormatGroup[foo:05d]"),
+            ("Y", "DateGroup[Y:04d]"),
+            ("Y:fmt=d", "DateGroup[Y:d]"),
+            ("foo:bool=a:b", "BoolGroup[foo:a|b]"),
+            ("foo:bool=a", "BoolGroup[foo:a|]"),
+            ("foo:enum=a|b|c", "EnumGroup[foo:a|b|c]"),
+        ],
+    )
+    def test_repr(self, definition: str, expected: str) -> None:
+        group = Group.from_string(definition)
+        assert repr(group) == expected
 
 
 class TestRegex:

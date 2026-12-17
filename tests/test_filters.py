@@ -52,7 +52,7 @@ class TestFilterList:
     def test_type(self) -> None:
         filters = FilterList()
         filt = filters.add(get_filter_func("filt"))
-        filt_group = filters.add_by_group(get_filter_func("group"), [0])
+        filt_group = filters.add_by_group(get_filter_func("group"), "group", [0])
         filt_date = filters.add_by_date(get_filter_func("date"), "date")
 
         assert isinstance(filt, Filter)
@@ -68,8 +68,8 @@ class TestFilterList:
         f2 = filters.add_by_date(get_filter_func("date2"), "date2")
         filters.add(get_filter_func("noise1"))
         filters.add(get_filter_func("noise2"))
-        filters.add_by_group(get_filter_func("noise3"), [0, 1])
-        filters.add_by_group(get_filter_func("noise4"), [0])
+        filters.add_by_group(get_filter_func("noise3"), "noise3", [0, 1])
+        filters.add_by_group(get_filter_func("noise4"), "noise4", [0])
 
         filters.remove_by_date("date1")
 
@@ -77,34 +77,36 @@ class TestFilterList:
         assert f1 not in filters.filters
         assert f2 in filters.filters
 
-    def test_str(self) -> None:
+    def test_repr(self) -> None:
         filters = FilterList()
-        filters.add_by_date(get_filter_func("date1"), "date1")
-        result = "<FilterByDate:date1>"
+        filters.add_by_date(get_filter_func("f_date1"), "date1")
 
-        filters.add(get_filter_func("base1"))
-        result += " <Filter:base1>"
+        expected = "[FilterByDate[date1:f_date1]"
 
-        filters.add_by_date(get_filter_func("date2"), "date2")
-        result += " <FilterByDate:date2>"
+        filters.add(get_filter_func("f_base1"))
+        expected += ", Filter[f_base1]"
 
-        filters.add(get_filter_func("base2"))
-        result += " <Filter:base2>"
+        filters.add_by_date(get_filter_func("f_date2"), "date2")
+        expected += ", FilterByDate[date2:f_date2]"
 
-        filters.add_by_group(get_filter_func("group1"), [0, 1])
-        result += " <FilterByGroup:0,1:group1>"
+        filters.add(get_filter_func("f_base2"))
+        expected += ", Filter[f_base2]"
 
-        filters.add_by_group(get_filter_func("group2"), [0])
-        result += " <FilterByGroup:0:group2>"
+        filters.add_by_group(get_filter_func("f_group1"), "group1", [0, 1])
+        expected += ", FilterByGroup[group1:f_group1]"
 
-        assert str(filters) == result
+        filters.add_by_group(get_filter_func("f_group2"), "group2", [0])
+        expected += ", FilterByGroup[group2:f_group2]"
+        expected += "]"
+
+        assert repr(filters) == expected
 
     def test_remove_by_group(self) -> None:
         filters = FilterList()
         base = filters.add(get_filter_func("base"))
-        group1 = filters.add_by_group(get_filter_func("group1"), [0, 1, 2, 3])
-        group2 = filters.add_by_group(get_filter_func("group2"), [0, 1])
-        group3 = filters.add_by_group(get_filter_func("group3"), [0])
+        group1 = filters.add_by_group(get_filter_func("group1"), "group1", [0, 1, 2, 3])
+        group2 = filters.add_by_group(get_filter_func("group2"), "group2", [0, 1])
+        group3 = filters.add_by_group(get_filter_func("group3"), "group3", [0])
         date = filters.add_by_date(get_filter_func("date"), "date")
 
         filters.remove_by_group([0, 2])
@@ -166,7 +168,7 @@ class TestFilterExecute:
         groups = self.get_int_groups(3)
 
         def is_valid_(indices: list[int], values: list[int]) -> bool:
-            filt = FilterByGroup(is_positive, indices)
+            filt = FilterByGroup(is_positive, "", indices)
             filematch = self.get_filematch("", groups, values)
             return is_valid(filt, filematch)
 
@@ -186,11 +188,11 @@ class TestFilterExecute:
             filematch = self.get_filematch("", groups, values)
             return is_valid(filters, filematch)
 
-        filters.add_by_group(is_positive, [0])
+        filters.add_by_group(is_positive, "", [0])
         assert is_valid_([2, 0, 0])
         assert not is_valid_([0, 0, 0])
 
-        filters.add_by_group(is_positive, [2])
+        filters.add_by_group(is_positive, "", [2])
         assert not is_valid_([2, 0, 0])
         assert not is_valid_([0, 0, 0])
         assert is_valid_([5, 0, 2])
@@ -204,7 +206,7 @@ class TestFilterExecute:
             matches = self.get_filematch("", groups, values)
             return is_valid(filters, matches)
 
-        filters.add_by_group(is_positive, [0, 2])
+        filters.add_by_group(is_positive, "", [0, 2])
         assert is_valid_([1, 0, 1])
         assert is_valid_([1, 1, 1])
 
@@ -215,8 +217,8 @@ class TestFilterExecute:
 
 class TestParseFailure:
     def test_by_group(self) -> None:
-        g1 = Group.from_string("a:fmt=d")
-        g2 = Group.from_string("b:fmt=d")
+        g1 = Group.from_string("foo:fmt=d")
+        g2 = Group.from_string("bar:fmt=d")
         filematch = FileMatch(
             Path(),
             Path("abc_1"),
@@ -227,24 +229,26 @@ class TestParseFailure:
             return isinstance(x, str) or x % 2 == 0
 
         # raise
-        filt = FilterByGroup(func, indices=[0, 1], on_parse_failure="raise")
+        filt = FilterByGroup(func, "foo-bar", indices=[0, 1], on_parse_failure="raise")
         with pytest.raises(ValueError):
             is_valid(filt, filematch)
 
         # pass_unparsed
-        filt = FilterByGroup(func, indices=[0, 1], on_parse_failure="pass_unparsed")
+        filt = FilterByGroup(
+            func, "foo-bar", indices=[0, 1], on_parse_failure="pass_unparsed"
+        )
         assert is_valid(filt, filematch)
 
         # pass
-        filt = FilterByGroup(func, indices=[0, 1], on_parse_failure="pass")
+        filt = FilterByGroup(func, "foo-bar", indices=[0, 1], on_parse_failure="pass")
         assert is_valid(filt, filematch)
 
         # fail
-        filt = FilterByGroup(func, indices=[0, 1], on_parse_failure="fail")
+        filt = FilterByGroup(func, "foo-bar", indices=[0, 1], on_parse_failure="fail")
         assert not is_valid(filt, filematch)
 
         # unsupported option
-        filt = FilterByGroup(func, indices=[0, 1], on_parse_failure="wrong")  # type: ignore[arg-type]
+        filt = FilterByGroup(func, "foo-bar", indices=[0, 1], on_parse_failure="wrong")  # type: ignore[arg-type]
         with pytest.raises(KeyError):
             is_valid(filt, filematch)
 

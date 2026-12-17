@@ -2,16 +2,23 @@
 
 import calendar
 import datetime as dt
+import logging
 import platform
 from zoneinfo import ZoneInfo
 
 import pytest
+from _pytest.logging import LogCaptureFixture
 from hypothesis import given
 from hypothesis import strategies as st
-from lib import Drawer
+from lib import EXAMPLE_DATE, EXAMPLE_DATE_VALUES, Drawer, assert_log_record
 
-from filefinder.date_elements import DATE_ELEMENTS, datetime_to_str, datetime_to_value
-from filefinder.dates import DateParser
+from filefinder.date_elements import (
+    DATE_ELEMENTS,
+    DateElement,
+    datetime_to_str,
+    datetime_to_value,
+)
+from filefinder.dates import DateParser, _has_all_keys, _has_any_keys
 from filefinder.group import Group
 from filefinder.matches import GroupMatch
 
@@ -46,6 +53,25 @@ def fix_year_windows(date: dt.datetime) -> dt.datetime:
         date = date.replace(year=year, day=day)
 
     return date
+
+
+@pytest.mark.parametrize(
+    "d,keys,expected_any,expected_all",
+    [
+        ({"a": 0, "b": 1}, ["a"], True, True),
+        ({"a": 0, "b": 1}, ["a", "c"], True, False),
+        ({"a": 0, "b": 1}, ["c", "d"], False, False),
+        ({"a": 0, "b": 1}, ["a", "b"], True, True),
+        ({"a": 0, "b": 1}, ["a", "b", "c"], True, False),
+        ({0: "a", 1: "b", "c": 3}, (0, 1, "c"), True, True),
+        ({0: "a", 1: "b", "c": 3}, (2, 3), False, False),
+    ],
+)
+def test_has_any_or_all_keys(
+    d: dict, keys: list, expected_any: bool, expected_all: bool
+) -> None:
+    assert _has_any_keys(d, keys) == expected_any
+    assert _has_all_keys(d, keys) == expected_all
 
 
 class TestDatetimeToStr:
@@ -132,8 +158,26 @@ class TestDatetimeToValue:
 
         for elt in DATE_ELEMENTS.values():
             if elt.is_time():
-                with pytest.raises(TypeError):
+                with pytest.raises(TypeError, match=r"^Element '[^']+' needs a"):
                     elt.datetime_to_value(dt.date(2000, 1, 1))
+
+    @pytest.mark.parametrize(
+        "z,z_str",
+        [
+            (dt.UTC, "+0000"),
+            (dt.timezone(dt.timedelta(hours=2, minutes=30)), "+0230"),
+            (dt.timezone(dt.timedelta(hours=2, minutes=30, seconds=10)), "+023010"),
+            (
+                dt.timezone(dt.timedelta(minutes=30, seconds=10, microseconds=15)),
+                "+003010.000015",
+            ),
+            ("+0100", "+0100"),
+        ],
+    )
+    def test_timezone_format(self, z: dt.timezone, z_str: str) -> None:
+        """Timezone can be given a timezone object."""
+        elt = DATE_ELEMENTS["z"]
+        assert elt.format(z) == z_str
 
     @given(date=st.datetimes(timezones=st.timezones()))
     def test_hypothesis(self, date: dt.datetime) -> None:
@@ -173,7 +217,64 @@ class TestDatetimeToValue:
             datetime_to_value(date, "NOT_A_KEY")
 
 
+def test_element_repr() -> None:
+    for elt in DATE_ELEMENTS.values():
+        assert str(elt) == f"DateElement[{elt.key}]"
+
+
 class TestDateParser:
+    def test_default_elements_default(self) -> None:
+        parser = DateParser([])
+        assert parser.default_elements == {
+            "Y": "1970",
+            "m": "01",
+            "d": "01",
+            "H": "00",
+            "M": "00",
+            "S": "00",
+            "f": "000000",
+        }
+
+    def test_default_elements_date(self) -> None:
+        parser = DateParser([], default_date=dt.date(2026, 5, 14))
+        assert parser.default_elements == {
+            "Y": "2026",
+            "m": "05",
+            "d": "14",
+            "H": "00",
+            "M": "00",
+            "S": "00",
+            "f": "000000",
+        }
+
+    def test_default_elements_datetime(self) -> None:
+        expected = {elt: EXAMPLE_DATE_VALUES[elt][1] for elt in "YmdHMSfz"}
+        parser = DateParser([], default_date=EXAMPLE_DATE)
+        assert parser.default_elements == expected
+
+        # naive
+        expected.pop("z")
+        parser = DateParser([], default_date=EXAMPLE_DATE.replace(tzinfo=None))
+        assert parser.default_elements == expected
+
+    def test_default_elements_mapping(self) -> None:
+        # replace existing, add new, and defaultdefault are still there
+        # elements are correctly formatted if not string
+        default = {"Y": "2026", "d": "5", "H": 6, "W": 8, "p": "AM"}
+        expected = {
+            "Y": "2026",
+            "m": "01",
+            "d": "5",
+            "H": "06",
+            "M": "00",
+            "S": "00",
+            "f": "000000",
+            "W": "08",
+            "p": "AM",
+        }
+        parser = DateParser([], default_date=default)
+        assert parser.default_elements == expected
+
     @given(date=st.dates())
     def test_prepare_F(self, date: dt.date) -> None:  # noqa: N802
         elt = DATE_ELEMENTS["F"]
@@ -185,6 +286,12 @@ class TestDateParser:
             "d": f"{date.day:02d}",
         }
         assert elt.prepare(s) == elements
+
+    @pytest.mark.parametrize("s", ["20261214", "2026-1214", "2026_12_14"])
+    def test_prepare_F_bad(self, s: str) -> None:  # noqa: N802
+        elt = DATE_ELEMENTS["F"]
+        with pytest.raises(ValueError, match=r"^Could not parse"):
+            elt.prepare(s)
 
     @given(date=st.dates())
     def test_prepare_x(self, date: dt.date) -> None:
@@ -198,6 +305,12 @@ class TestDateParser:
         }
         assert elt.prepare(s) == elements
 
+    @pytest.mark.parametrize("s", ["2026-12-14", "1214"])
+    def test_prepare_x_bad(self, s: str) -> None:
+        elt = DATE_ELEMENTS["x"]
+        with pytest.raises(ValueError, match=r"^Could not parse"):
+            elt.prepare(s)
+
     @given(time=st.times())
     def test_prepare_T(self, time: dt.time) -> None:  # noqa: N802
         elt = DATE_ELEMENTS["T"]
@@ -209,6 +322,12 @@ class TestDateParser:
             "S": f"{time.second:02d}",
         }
         assert elt.prepare(s) == elements
+
+    @pytest.mark.parametrize("s", ["1:34:5", "1234", "12345", "12:34:56"])
+    def test_prepare_T_bad(self, s: str) -> None:  # noqa: N802
+        elt = DATE_ELEMENTS["T"]
+        with pytest.raises(ValueError, match=r"^Could not parse"):
+            elt.prepare(s)
 
     @given(s=st.sampled_from(["am", "pm"]))
     def test_prepare_P(self, s: str) -> None:  # noqa: N802
@@ -249,9 +368,31 @@ class TestDateParser:
 
         assert parser.parse_s(ts_str, tz) == date
 
+    @pytest.mark.parametrize(
+        "date,elements",
+        [
+            (dt.datetime(2026, 12, 16), "Ymd"),
+            (dt.datetime(2026, 12, 16), "YmdY"),
+            (dt.datetime(2026, 12, 16), "YuU"),
+            (dt.datetime(2026, 12, 16), "Ymdu"),
+            (dt.datetime(2026, 12, 16), "YwW"),
+            (dt.datetime(2026, 12, 16, 14, 3), "YmdHM"),
+            (dt.datetime(2026, 12, 16, 14, 3), "FIpM"),
+            (dt.datetime(2026, 12, 16, 14, 3), "FIHM"),
+            (dt.datetime(2026, 12, 16, 14, 3, 20, 456), "xTf"),
+            (dt.datetime(2026, 12, 16, 14, 3, 20, 456), "s"),
+        ],
+    )
+    def test_parse_manual(self, date: dt.datetime, elements: str) -> None:
+        matches = [
+            GroupMatch(Group.from_string(name), datetime_to_str(date, name))
+            for name in elements
+        ]
+        assert DateParser(matches).parse() == date
+
     @given(date=st.datetimes(), tzinfo=st.one_of(st.timezones(), st_tzinfo()))
-    def test_parse_simple(self, date: dt.datetime, tzinfo: dt.timezone) -> None:
-        """Test parsing a date from all elements."""
+    def test_parse_basic_elements(self, date: dt.datetime, tzinfo: dt.timezone) -> None:
+        """Parse using basic elements."""
         # convert to timedelta based, otherwise comparison will fail
         tzdelta = tzinfo.utcoffset(date)
 
@@ -424,6 +565,25 @@ class TestDateParser:
         parsed = parser.parse()
         assert parsed == date_ref
 
+    def test_not_parsable_element(self) -> None:
+        # Test not safe to run in parallel!
+
+        class UnparsableElement(DateElement):
+            key = "k"
+            regex = ""
+            fmt = "s"
+            parsable = False
+
+        gm_m = GroupMatch(Group.from_string("m"), "05")
+        gm_k = GroupMatch(Group.from_string("k"), "unparsable")
+        parser = DateParser([gm_m, gm_k])
+        assert parser.elements == {"m": "05"}
+
+        parser = DateParser([])
+
+        DATE_ELEMENTS.pop("k")
+        assert "k" not in DATE_ELEMENTS
+
     def test_not_date_group(self) -> None:
         matches = [
             GroupMatch(Group.from_string("Y"), "2000"),
@@ -442,3 +602,39 @@ class TestDateParser:
         ]
         with pytest.raises(ValueError):
             DateParser(matches).parse()
+
+    def test_log(self, caplog: LogCaptureFixture) -> None:
+        caplog.set_level(logging.DEBUG)
+
+        date = dt.datetime(2026, 12, 2)
+        matches = [
+            GroupMatch(Group.from_string(name), datetime_to_str(date, name))
+            for name in "Ymd"
+        ]
+        parser = DateParser(matches)
+
+        elements = str({"Y": "2026", "m": "12", "d": "02"})
+        def_elements = str(
+            {
+                "Y": "1970",
+                "m": "01",
+                "d": "01",
+                "H": "00",
+                "M": "00",
+                "S": "00",
+                "f": "000000",
+            }
+        )
+        assert_log_record(
+            caplog,
+            f"^Parsing from elements {elements} and default elements {def_elements}",
+            "DEBUG",
+        )
+
+        caplog.clear()
+        parser.parse()
+        assert_log_record(
+            caplog,
+            r"^Parsing date '2026_12_02_00_00_00_000000' \(%Y_%m_%d_%H_%M_%S_%f\)",
+            "DEBUG",
+        )

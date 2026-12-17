@@ -14,7 +14,9 @@ settings.load_profile(os.getenv("HYPOTHESIS_PROFILE", "dev").lower())
 
 
 def pytest_collection_modifyitems(
-    session: Session, config: Config, items: list[Item]  # noqa: ARG001
+    session: Session,  # noqa: ARG001
+    config: Config,  # noqa: ARG001
+    items: list[Item],
 ) -> None:
     """Pytest hook.
 

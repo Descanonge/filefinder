@@ -879,7 +879,7 @@ class Finder(GroupList):
                         end = m.end() - 1
                         end_spec = m.start() - 1
                         if end_spec <= 0:
-                            raise RuntimeError(
+                            raise AssertionError(
                                 f"Error finding groups in pattern '{pattern}'"
                             )
                         break
@@ -934,7 +934,7 @@ class Finder(GroupList):
             self.clear_cache()
 
         if not self.root.is_dir():
-            raise RuntimeError(
+            raise NotADirectoryError(
                 f"Root directory '{self.root!s}' is inaccessible, or not a directory."
             )
 

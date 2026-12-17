@@ -335,7 +335,7 @@ class FormatFloat(FormatNumberAbstract):
             return self.add_outer_alignment(rgx)
 
         if self.type not in "eE":
-            raise RuntimeError(
+            raise AssertionError(
                 f"Expected eE format type at this point (received '{self.type}')"
             )
         rgx = self.get_sign_regex(capture=capture)

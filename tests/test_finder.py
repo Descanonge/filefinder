@@ -805,8 +805,8 @@ class TestMatches:
         assert str(filematch) == f"FileMatch[{self.DEFAULT_FILENAME}]"
 
     def test_filematch_repr(self) -> None:
-        finder = Finder("A/%(Y)_%(enum:enum=a|b|c)_%(bool:bool=a:b).txt")
-        filename = "A/2026_a_b.txt"
+        finder = Finder(f"A{os.sep}%(Y)_%(enum:enum=a|b|c)_%(bool:bool=a:b).txt")
+        filename = f"A{os.sep}2026_a_b.txt"
         filematch = finder.find_matches(filename)
         assert filematch is not None
 
@@ -821,8 +821,8 @@ class TestMatches:
         )
 
     def test_iter(self) -> None:
-        finder = Finder("A/%(Y)_%(enum:enum=a|b|c)_%(bool:bool=a:b).txt")
-        filename = "A/2026_a_b.txt"
+        finder = Finder(f"A{os.sep}%(Y)_%(enum:enum=a|b|c)_%(bool:bool=a:b).txt")
+        filename = f"A{os.sep}2026_a_b.txt"
         filematch = finder.find_matches(filename)
         assert filematch is not None
 
@@ -1279,10 +1279,11 @@ class TestFileScan:
             self.finder.find_files()
 
     def test_separator_in_group_regex_raises(self) -> None:
-        finder = Finder(f"A{os.sep}A%(foo:rgx=abc{os.sep}def).txt")
         sep = re.escape(os.sep)
-        assert finder.get_regex() == rf"A{sep}A(abc{os.sep}def)\.txt"
-        assert finder.get_regex_subdirs() == ["A", rf"A(abc{os.sep}def)\.txt"]
+        finder = Finder(f"A{os.sep}A%(foo:rgx=abc{sep}def).txt")
+        sep = re.escape(os.sep)
+        assert finder.get_regex() == rf"A{sep}A(abc{sep}def)\.txt"
+        assert finder.get_regex_subdirs() == ["A", rf"A(abc{sep}def)\.txt"]
 
         with pytest.raises(ValueError):
             finder.find_files()

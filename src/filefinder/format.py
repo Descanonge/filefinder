@@ -487,15 +487,9 @@ class FormatFloat(FormatNumberAbstract):
         if self.precision != 0 or self.alternate:
             rgx += r"\."
         if self.precision != 0:
-            if self.precision_grouping:
-                n_groups = self.precision // 3
-                n_lone_digits = self.precision % 3
-                to_join = [r"\d{3}"] * n_groups
-                if n_lone_digits > 0:
-                    to_join.append(rf"\d{{{n_lone_digits}}}")
-                rgx += self.precision_grouping.join(to_join)
-            else:
-                rgx += rf"\d{{{self.precision:d}}}"
+            if self.precision_grouping is None:
+                return rf"{rgx}\d+"
+            return rf"{rgx}(?:\d{{3}}{self.precision_grouping})*\d\d?\d?"
         return rgx
 
     def parse(self, s: str) -> float:

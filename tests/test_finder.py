@@ -220,7 +220,7 @@ class TestCreation:
         assert f.get_regex() == re.escape(os.sep).join(
             [
                 r"A_(-?0*\d+)_(.*?)_(.*)",
-                r"(true\.|false\.)(a|b\+|c)(\&(?:-?\d+\.\d{1}))?\.txt",
+                r"(true\.|false\.)(a|b\+|c)(\&(?:-?\d+\.\d+))?\.txt",
             ]
         )
 
@@ -233,7 +233,7 @@ class TestCreation:
         f = Finder(pattern_general.pattern)
         assert f.get_regex_subdirs() == [
             r"A_(-?0*\d+)_(.*?)_(.*)",
-            r"(true\.|false\.)(a|b\+|c)(\&(?:-?\d+\.\d{1}))?\.txt",
+            r"(true\.|false\.)(a|b\+|c)(\&(?:-?\d+\.\d+))?\.txt",
         ]
 
         f = Finder(pattern_dates.pattern)
@@ -253,7 +253,7 @@ class TestCreation:
         assert finder.get_regex_subdirs() == [
             r"A_.*",
             r"B_[012]_(-?0*\d+)_(.*?)_(.*)",
-            r"(true\.|false\.)(\&(?:-?\d+\.\d{1}))?\.txt",
+            r"(true\.|false\.)(\&(?:-?\d+\.\d+))?\.txt",
         ]
 
         filename = Path("A_anything", "B_1_05_sfmt_anything", "true..txt")

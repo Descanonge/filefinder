@@ -370,7 +370,7 @@ class TestRegex:
         [
             ("foo:fmt=d", r"(-?\d+)"),
             ("foo:fmt=s", r"(.*?)"),
-            ("foo:fmt=.1f", r"(-?\d+\.\d{1})"),
+            ("foo:fmt=.1f", r"(-?\d+\.\d+)"),
             ("foo:bool=a.:b", r"(a\.|b)"),
             ("foo:enum=a.|b|c", r"(a\.|b|c)"),
             ("foo:rgx=[a-z]+", "([a-z]+)"),
@@ -447,7 +447,7 @@ class TestRegex:
         "definition,expected_rgx",
         [
             ("Y:fmt=08d", r"(-?0*\d+)"),
-            ("F:fmt=.2f", r"(-?\d+\.\d{2})"),
+            ("F:fmt=.2f", r"(-?\d+\.\d+)"),
             ("s:fmt=s", r"(.*?)"),
             ("m:fmt=04d:opt", r"(-?0*\d+)?"),
             ("m:fmt=04d:opt:pre=.", r"(\.(?:-?0*\d+))?"),

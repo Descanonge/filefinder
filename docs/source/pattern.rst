@@ -117,6 +117,12 @@ In the opposite direction, we can retrieve a value from a filename:
     >>> matches['scale']
     2.5  # a float
 
+.. note::
+
+   The 'width' and 'precision' options are not enforced. For instance, a group
+   with format ``.2f`` will accept value 1.123 and will not round-off to the
+   second decimal when parsing.
+
 .. warning::
 
    Only s, d, f, e, and E format types are supported.

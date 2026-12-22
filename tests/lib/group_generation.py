@@ -372,7 +372,7 @@ examples.add(
         fmt_struct=FormatSpecsDrawn(precision=1, type="f"),
         ordered_specs=["fmt"],
     ),
-    regex=r"-?\d+\.\d{1}",
+    regex=r"-?\d+\.\d+",
 )
 
 examples.add(

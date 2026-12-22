@@ -189,11 +189,10 @@ class TestRegex:
             ("+05d", r"[+-]0*\d+"),
             ("_<5d", r"-?\d+_*"),
             ("_<d", r"-?\d+"),
-            (".1f", r"-?\d+\.\d{1}"),
-            (".2_f", r"-?\d+\.\d{2}"),
-            (".4_f", r"-?\d+\.\d{3}_\d{1}"),
-            (".2E", r"-?\d\.\d{2}E[+-]\d{2,3}"),
-            ("+.1E", r"[+-]\d\.\d{1}E[+-]\d{2,3}"),
+            (".1f", r"-?\d+\.\d+"),
+            (".4_f", r"-?\d+\.(?:\d{3}_)*\d\d?\d?"),
+            (".2E", r"-?\d\.\d+E[+-]\d{2,3}"),
+            ("+.1E", r"[+-]\d\.\d+E[+-]\d{2,3}"),
             ("s", r".*?"),
             ("_^5s", r"_*.*?_*"),
         ],
@@ -210,12 +209,11 @@ class TestRegex:
             ("+05d", r"([+-])0*(\d+)"),
             ("_<5d", r"(-?)(\d+)_*"),
             ("_<d", r"(-?)(\d+)"),
-            (".1f", r"(-?)(\d+\.\d{1})"),
-            (" <4.2f", r"(-?)(\d+\.\d{2})\ *"),
-            (".2_f", r"(-?)(\d+\.\d{2})"),
-            (".4_f", r"(-?)(\d+\.\d{3}_\d{1})"),
-            (".2E", r"(-?)(\d\.\d{2}E[+-]\d{2,3})"),
-            ("+.1E", r"([+-])(\d\.\d{1}E[+-]\d{2,3})"),
+            (".1f", r"(-?)(\d+\.\d+)"),
+            (" <4.2f", r"(-?)(\d+\.\d+)\ *"),
+            (".4_f", r"(-?)(\d+\.(?:\d{3}_)*\d\d?\d?)"),
+            (".2E", r"(-?)(\d\.\d+E[+-]\d{2,3})"),
+            ("+.1E", r"([+-])(\d\.\d+E[+-]\d{2,3})"),
             ("s", r"(.*?)"),
             ("_^5s", r"_*(.*?)_*"),
         ],
@@ -235,8 +233,42 @@ class TestRegex:
         m = re.fullmatch(pattern, string)
         assert m is not None, f"Could not parse '{string}' with regex '{pattern}'"
 
+    @pytest.mark.parametrize(
+        "format_string", ["d", "01d", "05d", " 2d", "a^3d", "a>7d", ",d"]
+    )
+    @pytest.mark.parametrize("value", [-9999, -1, 0, 1, 9999])
+    def test_parse_back_int(self, format_string: str, value: Any) -> None:
+        """Round trip: value -> formatted -> parsed."""
+        fmt = Format.from_string(format_string)
+
+        string = fmt.format(value)
+        parsed = fmt.parse(string)
+        assert value == parsed
+
+    @pytest.mark.parametrize(
+        "format_string", ["f", "05f", "05.4f", " #2f", "a>7f", ",.4_f", "e", ".4e"]
+    )
+    @pytest.mark.parametrize("value", [-9999.0, -1.0, 0.0001, 0.0, 0.0001, 1.0, 9999.0])
+    def test_parse_back_float(self, format_string: str, value: Any) -> None:
+        """Round trip: value -> formatted -> parsed."""
+        fmt = Format.from_string(format_string)
+
+        string = fmt.format(value)
+        parsed = fmt.parse(string)
+        assert value == parsed
+
+    @pytest.mark.parametrize("format_string", ["s", "_^7s", "_<s"])
+    def test_parse_back_str(self, format_string: str) -> None:
+        """Round trip: value -> formatted -> parsed."""
+        fmt = Format.from_string(format_string)
+
+        value = "abc"
+        string = fmt.format(value)
+        parsed = fmt.parse(string)
+        assert value == parsed
+
     @given(*StFormat.format_and_value())
-    def test_parse_back(self, ref: FormatSpecsDrawn, value: Any) -> None:
+    def test_parse_back_hp(self, ref: FormatSpecsDrawn, value: Any) -> None:
         """Round trip: value -> formatted -> parsed."""
         fmt = Format.from_string(ref.format_string)
 

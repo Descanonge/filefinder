@@ -8,7 +8,7 @@ import pytest
 from _pytest.logging import LogCaptureFixture
 from hypothesis import given
 from lib import assert_fixed, assert_log_record, assert_unfixed
-from lib.format_generation import FormatSpecs, StFormat
+from lib.format_generation import FormatSpecsDrawn, StFormat
 from lib.group_generation import (
     GroupSpecsDrawn,
     GroupValue,
@@ -211,7 +211,7 @@ class TestGroupFromString:
         assert grp.regex == r"-?0*\d+"
 
     @given(fmt=StFormat.format(for_pattern=True))
-    def test_fmt_group_hp(self, fmt: FormatSpecs) -> None:
+    def test_fmt_group_hp(self, fmt: FormatSpecsDrawn) -> None:
         definition = f"foo:fmt={fmt.format_string}"
         grp = Group.from_string(definition)
         assert isinstance(grp, FormatGroup)
@@ -369,7 +369,7 @@ class TestRegex:
         "definition,expected_rgx",
         [
             ("foo:fmt=d", r"(-?\d+)"),
-            ("foo:fmt=s", r"(.*?\ *)"),
+            ("foo:fmt=s", r"(.*?)"),
             ("foo:fmt=.1f", r"(-?\d+\.\d{1})"),
             ("foo:bool=a.:b", r"(a\.|b)"),
             ("foo:enum=a.|b|c", r"(a\.|b|c)"),
@@ -381,7 +381,7 @@ class TestRegex:
         assert Group.from_string(definition).get_regex() == expected_rgx
 
     @given(fmt=StFormat.format(for_pattern=True))
-    def test_fmt_group_hp(self, fmt: FormatSpecs) -> None:
+    def test_fmt_group_hp(self, fmt: FormatSpecsDrawn) -> None:
         definition = f"foo:fmt={fmt.format_string}"
         grp = Group.from_string(definition)
         assert isinstance(grp, FormatGroup)
@@ -448,7 +448,7 @@ class TestRegex:
         [
             ("Y:fmt=08d", r"(-?0*\d+)"),
             ("F:fmt=.2f", r"(-?\d+\.\d{2})"),
-            ("s:fmt=s", r"(.*?\ *)"),
+            ("s:fmt=s", r"(.*?)"),
             ("m:fmt=04d:opt", r"(-?0*\d+)?"),
             ("m:fmt=04d:opt:pre=.", r"(\.(?:-?0*\d+))?"),
             ("m:fmt=04d:post=.", r"((?:-?0*\d+)\.)"),

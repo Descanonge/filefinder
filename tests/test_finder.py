@@ -11,7 +11,7 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import pytest
 from _pytest.logging import LogCaptureFixture
@@ -219,7 +219,7 @@ class TestCreation:
         f = Finder(pattern_general.pattern)
         assert f.get_regex() == re.escape(os.sep).join(
             [
-                r"A_(-?0*\d+)_(.*?\ *)_(.*)",
+                r"A_(-?0*\d+)_(.*?)_(.*)",
                 r"(true\.|false\.)(a|b\+|c)(\&(?:-?\d+\.\d{1}))?\.txt",
             ]
         )
@@ -232,7 +232,7 @@ class TestCreation:
         """Test regex is correctly split in subdirs."""
         f = Finder(pattern_general.pattern)
         assert f.get_regex_subdirs() == [
-            r"A_(-?0*\d+)_(.*?\ *)_(.*)",
+            r"A_(-?0*\d+)_(.*?)_(.*)",
             r"(true\.|false\.)(a|b\+|c)(\&(?:-?\d+\.\d{1}))?\.txt",
         ]
 
@@ -252,7 +252,7 @@ class TestCreation:
         finder = Finder(pattern, regex_outside_groups=True)
         assert finder.get_regex_subdirs() == [
             r"A_.*",
-            r"B_[012]_(-?0*\d+)_(.*?\ *)_(.*)",
+            r"B_[012]_(-?0*\d+)_(.*?)_(.*)",
             r"(true\.|false\.)(\&(?:-?\d+\.\d{1}))?\.txt",
         ]
 
@@ -590,7 +590,7 @@ class TestFixing:
 
 class TestMatches:
     DEFAULT_FILENAME = Path("A_05_abc_def", "true.b+&-15.2.txt")
-    DEFAULT_MATCH = {
+    DEFAULT_MATCH: ClassVar = {
         "fmt_int": ("05", 5),
         "fmt_str": ("abc", "abc"),
         "custom_rgx": ("def", "def"),

@@ -10,25 +10,12 @@ The width of the format string is not respected when matching with a regular
 expression.
 """
 
+from __future__ import annotations
+
 import re
-from collections.abc import Mapping
-from typing import Any
-
-FORMAT_REGEX = (
-    r"((?P<fill>.)?(?P<align>[<>=^]))?"
-    r"(?P<sign>[-+ ])?"
-    r"(?P<z>z)?(?P<alternate>#)?(?P<zero>0)?"
-    r"(?P<width>\d+?)?"
-    r"(?P<grouping>[,_])?"
-    r"(?P<precision>\.\d+?)?"
-    r"(?P<type>[a-zA-Z])"
-)
-"""The regular expression used to parse a format string.
-
-Follows the Format Specification Mini-Language.
-``[[fill]align][sign]["z"]["#"]["0"][width][grouping_option]["." precision][type]``
-"""
-FORMAT_PATTERN = re.compile(FORMAT_REGEX)
+from collections.abc import Generator, Sequence
+from dataclasses import dataclass
+from typing import Any, ClassVar, Self
 
 
 class FormatError(Exception):
@@ -43,58 +30,174 @@ class DangerousFormatError(FormatError):
     """Dangerous format-string leading to ambiguities."""
 
 
-class InvalidFormatTypeError(FormatError):
-    """Unsupported type of format-string."""
+@dataclass
+class FormatSpecs:
+    """Parse format string."""
+
+    format_string: str
+    type: str
+    fill: str | None = None
+    align: str | None = None
+    sign: str | None = None
+    z: bool = False
+    alternate: bool = False
+    width: int | None = None
+    grouping: str | None = None
+    precision: int | None = None
+    precision_grouping: str | None = None
+
+    OPTIONS: ClassVar[tuple[str, ...]] = (
+        "fill",
+        "align",
+        "sign",
+        "alternate",
+        "width",
+        "grouping",
+        "precision",
+        "precision_grouping",
+    )
+    """Sequence of format options."""
+
+    FORMAT_REGEX: ClassVar[re.Pattern] = re.compile(
+        r"((?P<fill>.)?(?P<align>[<>=^]))?"
+        r"(?P<sign>[-+ ])?"
+        r"(?P<z>z)?(?P<alternate>#)?(?P<zero>0)?"
+        r"(?P<width>\d+?)?"
+        r"(?P<grouping>[,_])?"
+        r"(\.(?P<precision>\d+?)?(?P<precision_grouping>[,_])?)?"
+        r"(?P<type>[a-zA-Z])"
+    )
+    """The regular expression used to parse a format string.
+
+    Follows the Format Specification Mini-Language.
+    """
+
+    @classmethod
+    def from_string(cls, format_string: str) -> Self:
+        """Parse specs from a format string."""
+        m = cls.FORMAT_REGEX.fullmatch(format_string)
+        if m is None:
+            raise FormatParsingError(f"Format-string '{format_string}' not valid.")
+        options: dict = m.groupdict()
+
+        if options["width"] is not None:
+            options["width"] = int(options["width"])
+        if options["precision"] is not None:
+            options["precision"] = int(options["precision"])
+
+        options["z"] = options["z"] is not None
+        options["alternate"] = options["alternate"] is not None
+
+        zero = options.pop("zero") is not None
+        if zero:
+            if options["fill"] is None:
+                options["fill"] = "0"
+            if options["align"] is None and options["type"] != "s":
+                options["align"] = "="
+
+        return cls(format_string=format_string, **options)
+
+    def __contains__(self, attr: str) -> bool:
+        value = getattr(self, attr)
+        if isinstance(value, bool):
+            return value
+        return value is not None
+
+    def present_options(self) -> Generator[str]:
+        """Return options that were specified in the format string.
+
+        *ie* options that are not None or False.
+        """
+        for opt in self.OPTIONS:
+            if opt in self:
+                yield opt
+
+    def get_options(self, options: Sequence[str]) -> dict[str, Any]:
+        """Return dictionary of given options."""
+        values = {}
+        for opt in options:
+            if opt not in self.OPTIONS:
+                raise KeyError(f"Unknown format option '{opt}'.")
+            value = getattr(self, opt)
+            if value is not None:
+                values[opt] = value
+        return values
 
 
-class FormatAbstract:
+class Format:
     """Represent a format string.
 
     Can generate an appropriate regular expression, generate a string from a value, or
     parse such a string into a value. Parsing is done by first generating a regular
     expression with matching groups that can remove format-related characters.
 
-    Users are not meant to instantiate those objects directly, use :func:`Format`
-    instead.
+    Instantiate via :meth:`from_string`.
 
     Parameters
     ----------
     format_string
         Format string (for instance ``04d``, ``s``, ``.2f``).
-    params
-        Mapping of options/parameters of the format mini-language to their values.
-        (type, fill, align, sign, alternate, zero, width, grouping, precision).
-        They should not contain None values.
+    typ
+        Format type (one of ``sdfeE``).
+    kwargs
+        Options, depends on the format type.
     """
 
-    ALLOWED_TYPES = "sdfeE"
+    ALLOWED_TYPES: str
+    """Expected/allowed format type characters."""
+    EXPECTED_OPTIONS: tuple[str, ...]
+    """Expected/allowed options."""
+    CLS_MAPPING: ClassVar[dict[str, type[Self]]] = {}
+    """Mapping of format type character to Format subclasses.
 
-    def __init__(self, format_string: str, params: Mapping[str, Any]) -> None:
-        self.format_string: str = format_string
+    Automatically populated when a subclass defines a non-empty ALLOWED_TYPES attribute.
+    """
 
-        self.type: str = params["type"]
-        """Format type (sdfeE)."""
-        self.fill: str = params["fill"]
-        """Fill character."""
-        self.align: str = params["align"]
-        """Alignment specification (<>=^)."""
-        self.sign: str = params["sign"]
-        """Sign (-+ or space)."""
-        self.alternate: bool = params["alternate"]
-        """Alternate form."""
-        self.zero: bool = params["zero"]
-        """Coerce float to positive zero after rounding to format precision."""
-        self.width: int = params["width"]
-        """Width of the string."""
-        self.grouping: str = params["grouping"]
-        """Grouping character for integers (,_ or empty)."""
-        self.precision: int = params["precision"]
-        """Precision for floats."""
+    format_string: str
+    type: str
+    fill: str
+    align: str
+    width: int | None
 
+    def __init__(self, format_string: str, typ: str, **kwargs: Any) -> None:
+        raise NotImplementedError
+
+    def __init_subclass__(cls) -> None:
+        if hasattr(cls, "ALLOWED_TYPES") and cls.ALLOWED_TYPES:
+            for typ in cls.ALLOWED_TYPES:
+                cls.CLS_MAPPING[typ] = cls
+
+    @classmethod
+    def from_string(cls, format_string: str) -> Format:
+        """Instantiate from a format string."""
+        specs = FormatSpecs.from_string(format_string)
+        if specs.type not in cls.CLS_MAPPING:
+            raise FormatError(
+                f"Invalid format type '{specs.type}', "
+                f"expected one of {list(cls.CLS_MAPPING.keys())} ({format_string})."
+            )
+        type_cls = cls.CLS_MAPPING[specs.type]
+        return type_cls.from_specs(specs)
+
+    @classmethod
+    def from_specs(cls, specs: FormatSpecs) -> Format:
+        """Instantiate from a specs object."""
+        for spec in specs.present_options():
+            if spec not in cls.EXPECTED_OPTIONS:
+                raise FormatError(
+                    f"'{spec}' not allowed for format type '{cls.ALLOWED_TYPES}' "
+                    f"({specs.format_string})."
+                )
+
+        return cls(
+            specs.format_string, specs.type, **specs.get_options(cls.EXPECTED_OPTIONS)
+        )
+
+    def _validate(self) -> None:
         if self.type not in self.ALLOWED_TYPES:
-            raise InvalidFormatTypeError(
+            raise FormatError(
                 f"Invalid format type '{self.type}', "
-                f"expected one of {self.ALLOWED_TYPES}."
+                f"expected one of {self.ALLOWED_TYPES} ({self.format_string})."
             )
 
     def __repr__(self) -> str:
@@ -113,7 +216,7 @@ class FormatAbstract:
 
         If width is not specified, does nothing.
         """
-        if self.width == 0 or self.align == "=":
+        if self.width is None or self.align == "=":
             return rgx
 
         out = [rgx]
@@ -145,24 +248,38 @@ class FormatAbstract:
         raise NotImplementedError
 
 
-class FormatString(FormatAbstract):
+class FormatString(Format):
     """Represent a format string for strings (type s)."""
 
     ALLOWED_TYPES = "s"
+    EXPECTED_OPTIONS = ("fill", "align", "width")
 
     type = "s"
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
+    def __init__(
+        self,
+        format_string: str,
+        typ: str,
+        *,
+        fill: str = " ",
+        align: str = "<",
+        width: int | None = None,
+    ) -> None:
+        self.format_string: str = format_string
+        self.type: str = typ
 
+        self.fill: str = fill
+        self.align: str = align
+        self.width: int | None = width
+
+        self._validate()
+
+    def _validate(self) -> None:
+        super()._validate()
         if self.align == "=":
-            raise FormatError("'=' alignment not allowed for string format.")
-        if self.alternate:
-            raise FormatError("Alternate form (#) not allowed for string format.")
-        if self.grouping:
-            raise FormatError("Grouping not allowed for string format.")
-        if self.sign:
-            raise FormatError("Sign not allowed for string format.")
+            raise FormatError(
+                f"'=' alignment not allowed for format type 's' ({self.format_string})."
+            )
 
     def parse(self, s: str) -> str:
         """Parse string generated with this format into an appropriate value."""
@@ -183,17 +300,20 @@ class FormatString(FormatAbstract):
         return self.add_outer_alignment(rgx)
 
 
-class FormatNumberAbstract(FormatAbstract):
+class FormatNumberAbstract(Format):
     """Represent a format string for numbers (type d, f, e, E)."""
 
-    ALLOWED_TYPES = "dfeE"
+    sign: str
+    zero: bool
+    alternate: bool
+    grouping: str | None
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self.reject_unparsable()
+    def _validate(self) -> None:
+        super()._validate()
 
-    def reject_unparsable(self) -> None:
-        """Reject unparsable formats."""
+        if self.width == 0:
+            raise FormatError("Width cannot be 0.")
+
         digits = list(map(str, range(10)))
 
         bad = [
@@ -206,7 +326,7 @@ class FormatNumberAbstract(FormatAbstract):
             # negative sign fill if sign is not always present (----10)
             self.fill == "-" and self.align in ">^=" and self.sign == "-",
         ]
-        if self.width > 0 and any(bad):
+        if self.width is not None and any(bad):
             raise DangerousFormatError(
                 f"Dangerous combination of fill character '{self.fill}', "
                 f"alignment '{self.align}' and sign '{self.sign}' for "
@@ -257,13 +377,13 @@ class FormatNumberAbstract(FormatAbstract):
         elif self.sign == " ":
             rgx = r"[\s-]"
         else:
-            raise KeyError("Sign not in {+- }") from FormatError
+            raise FormatError("Sign not in {+- }")
 
         if capture:
             rgx = f"({rgx})"
 
         # padding is added between sign and numbers
-        if self.width > 0 and self.align == "=":
+        if self.width is not None and self.align == "=":
             rgx = rgx + self.get_fill_regex()
         return rgx
 
@@ -272,6 +392,31 @@ class FormatInteger(FormatNumberAbstract):
     """Represent a format string for integers (type d)."""
 
     ALLOWED_TYPES = "d"
+    EXPECTED_OPTIONS = ("fill", "align", "sign", "alternate", "width", "grouping")
+
+    def __init__(
+        self,
+        format_string: str,
+        typ: str,
+        *,
+        fill: str = " ",
+        align: str = ">",
+        sign: str = "-",
+        alternate: bool = False,
+        width: int | None = None,
+        grouping: str | None = None,
+    ) -> None:
+        self.format_string = format_string
+        self.type = typ
+
+        self.fill = fill
+        self.align = align
+        self.sign = sign
+        self.alternate = alternate
+        self.width = width
+        self.grouping = grouping
+
+        self._validate()
 
     def parse(self, s: str) -> int:
         """Parse string generated with format."""
@@ -293,6 +438,45 @@ class FormatFloat(FormatNumberAbstract):
 
     ALLOWED_TYPES = "feE"
 
+    EXPECTED_OPTIONS = (
+        "fill",
+        "align",
+        "sign",
+        "alternate",
+        "width",
+        "grouping",
+        "precision",
+        "precision_grouping",
+    )
+
+    def __init__(  # noqa: PLR0913
+        self,
+        format_string: str,
+        typ: str,
+        *,
+        fill: str = " ",
+        align: str = ">",
+        sign: str = "-",
+        alternate: bool = False,
+        width: int | None = None,
+        grouping: str | None = None,
+        precision: int = 6,
+        precision_grouping: str | None = None,
+    ) -> None:
+        self.format_string = format_string
+        self.type = typ
+
+        self.fill = fill
+        self.align = align
+        self.sign = sign
+        self.alternate = alternate
+        self.width = width
+        self.grouping = grouping
+        self.precision = precision
+        self.precision_grouping = precision_grouping
+
+        self._validate()
+
     def get_right_of_decimal(self) -> str:
         """Return regex for numbers after decimal points.
 
@@ -303,7 +487,15 @@ class FormatFloat(FormatNumberAbstract):
         if self.precision != 0 or self.alternate:
             rgx += r"\."
         if self.precision != 0:
-            rgx += rf"\d{{{self.precision:d}}}"
+            if self.precision_grouping:
+                n_groups = self.precision // 3
+                n_lone_digits = self.precision % 3
+                to_join = [r"\d{3}"] * n_groups
+                if n_lone_digits > 0:
+                    to_join.append(rf"\d{{{n_lone_digits}}}")
+                rgx += self.precision_grouping.join(to_join)
+            else:
+                rgx += rf"\d{{{self.precision:d}}}"
         return rgx
 
     def parse(self, s: str) -> float:
@@ -348,74 +540,3 @@ class FormatFloat(FormatNumberAbstract):
             number = f"({number})"
         rgx += number
         return self.add_outer_alignment(rgx)
-
-
-FORMAT_CLASSES: dict[str, type[FormatAbstract]] = {
-    "s": FormatString,
-    "d": FormatInteger,
-    "f": FormatFloat,
-    "e": FormatFloat,
-    "E": FormatFloat,
-}
-
-
-def Format(format_string: str) -> FormatAbstract:  # noqa: N802
-    """Parse format parameters and return appropriate Format object.
-
-    Parameters
-    ----------
-    format_string
-        Format string following Python :ref:`formatspec`.
-
-    Returns
-    -------
-    format_obj
-        The appropriate :class:`FormatAbstract` subclass for the format string type.
-    """
-    m = FORMAT_PATTERN.fullmatch(format_string)
-    if m is None:
-        raise FormatParsingError(f"Format-string '{format_string}' not valid.")
-    params = m.groupdict()
-
-    kind = params["type"]
-
-    # fill boolean parameters
-    params["alternate"] = params["alternate"] == "#"
-    params["zero"] = params["zero"] == "0"
-
-    # special case
-    if params["zero"] and kind in "dfeE":
-        if params["fill"] is None:
-            params["fill"] = "0"
-        if params["align"] is None:
-            params["align"] = "="
-
-    if kind == "s" and params["precision"]:
-        raise FormatError("Precision parameter is not supported for 's' format.")
-
-    # defaults values for unset remaining parameters
-    defaults = {"align": "<", "fill": " "}
-    if kind in "dfeE":
-        defaults |= {
-            "align": ">",
-            "sign": "-",
-            "width": "0",
-            "precision": ".6",
-            "grouping": "",
-        }
-
-    for k, v in defaults.items():
-        if params[k] is None:
-            params[k] = v
-
-    if kind in "dfeE":
-        # convert to correct kind
-        params["width"] = int(params["width"])
-        params["precision"] = int(params["precision"].removeprefix("."))
-
-    if kind not in FORMAT_CLASSES:
-        raise InvalidFormatTypeError(
-            f"Invalid format kind '{kind}', "
-            f"expected one of '{list(FORMAT_CLASSES.keys())}'."
-        )
-    return FORMAT_CLASSES[kind](format_string, params)

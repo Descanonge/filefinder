@@ -12,7 +12,7 @@ from filefinder.date_elements import DATE_ELEMENTS
 from filefinder.group import Group, GroupSpecs
 
 from . import Drawer, text
-from .format_generation import FormatSpecs, StFormat
+from .format_generation import FormatSpecsDrawn, StFormat
 
 
 @dataclass
@@ -23,7 +23,7 @@ class GroupSpecsDrawn:
     """Group name."""
     fmt: str = ""
     """Format spec."""
-    fmt_struct: FormatSpecs | None = None
+    fmt_struct: FormatSpecsDrawn | None = None
     """Corresponding format specs. None if no format spec is given."""
     rgx: str = ""
     """Regex spec."""
@@ -113,7 +113,7 @@ class GroupSpecsDrawn:
         if "fmt" in self and self.fmt_struct is not None:
             return self.fmt_struct.get_value_strategy()
         # Default is s format
-        return FormatSpecs(kind="s").get_value_strategy()
+        return FormatSpecsDrawn(type="s").get_value_strategy()
 
 
 @dataclass
@@ -166,9 +166,9 @@ class StGroup:
         return strat
 
     @classmethod
-    def fmt(cls, kind: str = "sdfeE") -> st.SearchStrategy[FormatSpecs]:
+    def fmt(cls, kind: str = "sdfeE") -> st.SearchStrategy[FormatSpecsDrawn]:
         """Choose a valid format."""
-        return StFormat.format(kind=kind, for_pattern=True)
+        return StFormat.format(typ=kind, for_pattern=True)
 
     @classmethod
     def bool_elts(cls) -> st.SearchStrategy[tuple[str, str]]:
@@ -358,7 +358,7 @@ examples.add(
     GroupSpecsDrawn(
         "fmt_int",
         fmt="02d",
-        fmt_struct=FormatSpecs(width=2, fill="0", kind="d", align="="),
+        fmt_struct=FormatSpecsDrawn(width=2, fill="0", type="d", align="="),
         ordered_specs=["fmt"],
     ),
     regex=r"-?0*\d+",
@@ -369,7 +369,7 @@ examples.add(
     GroupSpecsDrawn(
         "fmt_float",
         fmt=".1f",
-        fmt_struct=FormatSpecs(precision=1, kind="f"),
+        fmt_struct=FormatSpecsDrawn(precision=1, type="f"),
         ordered_specs=["fmt"],
     ),
     regex=r"-?\d+\.\d{1}",
@@ -380,10 +380,10 @@ examples.add(
     GroupSpecsDrawn(
         "fmt_str",
         fmt="s",
-        fmt_struct=FormatSpecs(),
+        fmt_struct=FormatSpecsDrawn(),
         ordered_specs=["fmt"],
     ),
-    regex=r".*?\ *",
+    regex=r".*?",
 )
 
 ## Boolean
@@ -456,7 +456,7 @@ examples.add(
     GroupSpecsDrawn(
         "prefix_int",
         fmt="02d",
-        fmt_struct=FormatSpecs(width=2, fill="0", kind="d", align="="),
+        fmt_struct=FormatSpecsDrawn(width=2, fill="0", type="d", align="="),
         pre="_",
         ordered_specs=["fmt", "pre"],
     ),
@@ -468,11 +468,11 @@ examples.add(
     GroupSpecsDrawn(
         "suffix_str",
         fmt="s",
-        fmt_struct=FormatSpecs(),
+        fmt_struct=FormatSpecsDrawn(),
         post="_",
         ordered_specs=["fmt", "post"],
     ),
-    regex=r".*?\ *",
+    regex=r".*?",
 )
 
 examples.add(
@@ -539,7 +539,7 @@ examples.add(
         "rgx_override",
         rgx=".*",
         fmt="02d",
-        fmt_struct=FormatSpecs(width=2, fill="0", kind="d"),
+        fmt_struct=FormatSpecsDrawn(width=2, fill="0", type="d"),
         ordered_specs=["rgx", "fmt"],
     ),
     regex=".*",

@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar, Literal, Self
 
 from .date_elements import DATE_ELEMENTS, DateElement
-from .format import Format, FormatAbstract
+from .format import Format
 
 logger = logging.getLogger(__name__)
 
@@ -385,7 +385,7 @@ class FormatGroup(Group):
         self,
         name: str,
         *,
-        fmt: str | FormatAbstract | None = None,
+        fmt: str | Format | None = None,
         rgx: str | None = None,
         **kwargs: Any,
     ) -> None:
@@ -395,11 +395,11 @@ class FormatGroup(Group):
                 rgx = ".*?"
 
         if isinstance(fmt, str):
-            fmt = Format(fmt)
+            fmt = Format.from_string(fmt)
             if not rgx:
                 rgx = fmt.get_regex()
 
-        self.format_obj: FormatAbstract = fmt
+        self.format_obj: Format = fmt
         """Format string object."""
 
         super().__init__(name, rgx=rgx, **kwargs)
@@ -471,7 +471,9 @@ class DateGroup(FormatGroup):
         """Object representing the date element (Y, m, d, ...)."""
 
         if not rgx:
-            rgx = Format(fmt).get_regex() if fmt else self.date_element.regex
+            rgx = (
+                Format.from_string(fmt).get_regex() if fmt else self.date_element.regex
+            )
         if not fmt:
             fmt = self.date_element.fmt
 

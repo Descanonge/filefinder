@@ -944,7 +944,6 @@ class TestFormat:
         grp = Group.from_string(ref.definition)
         for value in ref.values:
             formatted = grp.add_presuffix(grp.format(value))
-            print(repr(value), repr(formatted))
             assert grp.parse(formatted) == value
 
 

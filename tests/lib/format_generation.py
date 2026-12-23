@@ -1,6 +1,7 @@
 """Format-related utilities and strategies."""
 
 import math
+import sys
 from dataclasses import dataclass
 from typing import Any
 
@@ -196,7 +197,9 @@ class StFormat:
             if drawn_type != "s":
                 specs += ["sign", "alternate", "grouping"]
                 if drawn_type in "feE":
-                    specs += ["z", "precision", "precision_grouping"]
+                    specs += ["z", "precision"]
+                    if sys.version_info >= (3, 14):
+                        specs.append("precision_grouping")
 
             to_draw = draw(st.sets(st.sampled_from(specs)))
             if "fill" in to_draw:

@@ -9,6 +9,7 @@ For each generated format object, and any number (using hypothesis):
 """
 
 import re
+import sys
 from typing import Any
 
 import pytest
@@ -246,7 +247,23 @@ class TestRegex:
         assert value == parsed
 
     @pytest.mark.parametrize(
-        "format_string", ["f", "05f", "05.4f", " #2f", "a>7f", ",.4_f", "e", ".4e"]
+        "format_string",
+        [
+            "f",
+            "05f",
+            "05.4f",
+            " #2f",
+            "a>7f",
+            pytest.param(
+                ",.4_f",
+                marks=pytest.mark.skipif(
+                    sys.version_info < (3, 14),
+                    reason="precision grouping not available",
+                ),
+            ),
+            "e",
+            ".4e",
+        ],
     )
     @pytest.mark.parametrize("value", [-9999.0, -1.0, 0.0001, 0.0, 0.0001, 1.0, 9999.0])
     def test_parse_back_float(self, format_string: str, value: Any) -> None:
